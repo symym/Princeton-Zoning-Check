@@ -1,0 +1,13 @@
+# Python 3.11+ (tested with 3.13). Versions are the ones the end-to-end check passed with on 2026-11-28.
+geopandas==1.2.0
+shapely==2.2.0
+pyogrio==0.13.0
+pyproj==3.8.0
+pandas==3.1.1
+numpy==2.5.5
+pyarrow==26.0.1
+matplotlib==3.11.2
+requests==2.34.2
+# Optional
+qrcode==8.2          # analysis/poster/figs.py (poster QR code)
+# anthropic, pydantic  # analysis/scripts/10b_llm_extract_zba.py only (needs ANTHROPIC_API_KEY; not part of the reported results)

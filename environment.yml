@@ -1,0 +1,14 @@
+# conda env create -f environment.yml && conda activate princeton-zoning
+# conda supplies Python and the two non-Python tools; pip installs the exact package versions the
+# end-to-end check passed with (requirements.txt).
+#   poppler (pdftotext): only needed for ./run_all.sh --fetch
+#   nodejs: app/test_scenario.js and poster/sweep.js (skipped with a note if missing)
+name: princeton-zoning
+channels: [conda-forge]
+dependencies:
+  - python=3.13
+  - poppler
+  - nodejs>=18
+  - pip
+  - pip:
+      - -r requirements.txt

@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+title: "The Zoning Gap: Screening Residential Zoning Conformance in Princeton, NJ"
+type: software
+authors:
+  - family-names: Ma
+    given-names: Stephanie
+date-released: 2026-11-30
+url: "https://symym.github.io/Princeton-Zoning-Check/"
+repository-code: "https://github.com/symym/Princeton-Zoning-Check"
+license: MIT
+notes: "CEE 420 Urban AI course project, Princeton University, Fall 2026."

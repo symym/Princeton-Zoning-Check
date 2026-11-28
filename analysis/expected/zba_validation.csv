@@ -1,0 +1,17 @@
+method,tag,support,tp,fp,fn,precision,recall
+rules,side,9,7,1,2,0.88,0.78
+rules,side_combined,2,2,0,0,1.0,1.0
+rules,rear,3,3,0,0,1.0,1.0
+rules,front,7,7,0,0,1.0,1.0
+rules,far,8,8,0,0,1.0,1.0
+rules,hsr,2,2,0,0,1.0,1.0
+rules,coverage,2,2,0,0,1.0,1.0
+rules,height,1,0,0,1,,0.0
+rules,lot_area,8,8,0,0,1.0,1.0
+rules,lot_width,7,6,1,1,0.86,0.86
+rules,nbhd_standard,4,2,0,2,1.0,0.5
+rules,use,1,1,0,0,1.0,1.0
+rules,adu,3,3,0,0,1.0,1.0
+rules,accessory,13,11,2,2,0.85,0.85
+rules,site_plan,2,2,0,0,1.0,1.0
+rules,appeal,1,1,0,0,1.0,1.0

@@ -1,0 +1,23 @@
+{
+  "screened_house_lots": 6344,
+  "lots_in_districts_with_rules": 5389,
+  "building_may_conflict": 1163,
+  "building_verify": 2177,
+  "building_meets": 2038,
+  "lot_may_conflict": 2225,
+  "building_conflicts_by_rule": {
+    "side": 673,
+    "side_combined": 383,
+    "far": 311,
+    "rear": 102,
+    "front": 27,
+    "coverage": 0
+  },
+  "building_conflict_share_borough_pct": 35,
+  "building_conflict_share_township_pct": 16,
+  "zba_cases": 184,
+  "zba_cases_matched_to_parcels": 133,
+  "zba_validation_cases": 38,
+  "zba_tag_micro_precision": 0.94,
+  "zba_tag_micro_recall": 0.89
+}
