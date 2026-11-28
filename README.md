@@ -29,7 +29,7 @@ PASS building_may_conflict: 1163
 All checks passed.
 ```
 
-The run also regenerates the website's `data/*.js` files. On a fresh clone on 2026-11-28 they came out byte for byte identical, so `git status` showed no changes. On another machine the simplified map coordinates can differ in the last digits, so `git status` may list `data/parcels.js` and `data/zones.js` as changed. `python analysis/scripts/15_compare_site_data.py <committed copy> data/parcels.js` compares them value by value. The GitHub Actions check runs this comparison.
+The run also regenerates the website's `data/*.js` files. On a fresh clone on 2026-11-28 they came out byte for byte identical, so `git status` showed no changes. On other machines (for example the GitHub Actions runner), the per-lot results are identical, but about 40 drawn shapes of the buildable area come out slightly different. The polygon operations leave different tiny slivers depending on the CPU and GEOS build, so `git status` may list `data/parcels.js` and `data/zones.js` as changed. `python analysis/scripts/15_compare_site_data.py <committed copy> data/parcels.js` checks this. It fails on any difference in results or attributes and only reports shape differences. The GitHub Actions check runs this comparison.
 
 To rebuild from the live sources instead of the snapshot, run `./run_all.sh --fetch` (needs internet and `pdftotext` from poppler). The town's GIS layers and the Zoning Board agenda list change over time, so a live run can drift from the reported numbers; the check at the end shows by how much.
 
@@ -96,7 +96,7 @@ analysis/
 | 13 | `13_build_site.py` | app source + data | public site files at the repo root; `app/planner.html` (local only) |
 | check | `node app/test_scenario.js`, `node poster/sweep.js`, `python poster/hexsens.py` | app data | what-if engine check, poster numbers |
 | check | `14_check_outputs.py` | processed outputs | PASS/FAIL against `expected/` |
-| check | `15_compare_site_data.py` (CI) | committed and rebuilt `data/*.js` | value-by-value match within float tolerance |
+| check | `15_compare_site_data.py` (CI) | committed and rebuilt `data/*.js` | results identical; map-shape drift reported |
 
 \* Only with `--fetch`. The default run uses the snapshot and the committed case blocks instead.
 
