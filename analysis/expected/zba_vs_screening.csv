@@ -1,0 +1,17 @@
+rule,case_requested,n,may_conflict,verify,meets,not_checked
+side,True,29,8,17,3,1
+side,False,67,9,27,30,1
+side_combined,True,12,4,7,0,1
+side_combined,False,84,7,17,5,55
+rear,True,7,2,1,3,1
+rear,False,89,1,14,63,11
+front,True,23,0,11,12,0
+front,False,73,0,33,38,2
+far,True,22,7,6,8,1
+far,False,74,2,13,59,0
+coverage,True,6,0,0,1,5
+coverage,False,90,0,3,54,33
+lot_area,True,22,17,4,1,0
+lot_area,False,74,40,8,26,0
+lot_width,True,19,11,4,4,0
+lot_width,False,77,30,17,30,0

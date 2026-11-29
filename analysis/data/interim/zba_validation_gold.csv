@@ -1,0 +1,39 @@
+case_key,gold_tags,note
+Z26-758,,generic c1/c2 for addition and garage; no rule named
+Z23-411,far,
+Z22-176,lot_area;side;rear;accessory,
+Z21-28,side;hsr;rear;accessory,deck in rear yard
+Z20-906,lot_width,
+Z26-726,adu,
+Z23-361,accessory,parking space + garage setbacks
+Z26-765,lot_area;lot_width,
+Z20-894,lot_area;lot_width,
+Z24-522,side,rear porch is part of the house
+Z21-78,far;coverage;accessory;site_plan,cluster lot line adjustment + pool
+Z22-279,far;side;side_combined,
+Z21-138,front,
+Z20-819,far;lot_area;lot_width;rear;side;coverage;nbhd_standard;accessory,
+Z21-146,front,
+Z21-29,side;hsr,
+Z22-258,lot_area;lot_width,
+Z23-414,far;adu,
+Z21-134,lot_area;lot_width,
+Z23-389,front,
+Z22-155,side;accessory,
+Z26-774,side;accessory,
+Z20-895,side_combined,
+Z21-37,use;site_plan,commercial
+Z24-534,nbhd_standard;front;accessory,motor-court lot width is a garage standard not lot width
+Z24-490,accessory,
+Z24-441,accessory,
+Z22-295,,extension of time only
+7 HAMILTON AVENUE|2021,nbhd_standard;appeal,
+Z20-887,far;side;front;accessory,
+Z21-107,nbhd_standard,
+Z22-195,lot_area;front,
+Z21-52,far,
+Z25-676,far,
+Z24-573,adu;accessory,
+Z25-709,lot_width,
+Z23-316,accessory;height,
+Z24-535,front;lot_area,

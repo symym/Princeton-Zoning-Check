@@ -1,0 +1,34 @@
+# Re-runs the whole analysis from a clean checkout on every push and pull request,
+# then fails if any result differs from analysis/expected/ or from the committed website data
+# (website data is compared value by value, allowing last-digit floating-point noise between machines).
+name: Reproduce results
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install -r requirements.txt
+      - run: ./run_all.sh
+      - name: Website data matches the committed copy
+        run: |
+          git status --short
+          for f in hexes parcels rules zba zones; do
+            git show HEAD:data/$f.js > /tmp/committed_$f.js
+            python analysis/scripts/15_compare_site_data.py /tmp/committed_$f.js data/$f.js
+          done
+          git diff --exit-code --stat -- index.html about.html scenario.js

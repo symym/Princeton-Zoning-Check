@@ -1,0 +1,12 @@
+rule_id,applies_to,summary,code_section
+proportional_far,both,Undersized lot: adjusted FAR = FAR x (1 + (required_area - lot_area)/required_area),B17A-373(b); T10B-330
+nonconforming_lot_ok,both,Existing SF house on lot nonconforming as to area/frontage/width/depth may be enlarged if all other bulk rules met,B17A-403(k)(1); T10B-255.2(k)(1)
+narrow_lot_setback_relief,both,"Borough R4 / Twp R-9 / lots <=6,000 sf or <=60 ft wide: side-wall extension allowed if existing side yard >=50% of required (min 3 ft) and >=75% combined; <=15 ft long, 1 story",B17A-403(k)(2); T10B-255.2(k)(2)
+narrow_lot_hsr,both,Lots <=45 ft wide: height-to-setback ratio 4.5:1,B17A-403(k)(4); T10B-255.2(k)(4)
+nonconforming_height,both,SF/2F dwelling existing before 2018-12-01 nonconforming as to height may be enlarged without increasing it,B17A-403(k)(6)
+projections,both,Eaves/chimneys/bay windows <=3 ft into setback; front porches <=8 ft into front yard; side/rear porches/decks <=4 ft; never <3 ft from side/rear line,B17A-403(l)(2)
+ac_units_generators,both,No A/C condensers/generators in front yard; >=3 ft from side/rear lines (generators 5 ft),B17A-403(l)(4)
+first_floor_elevation,both,Lots <=1/2 acre: first-floor FFE <=48 in above average finished grade,B17A-403(l)(1)
+mean_prevailing_front,both,Front setback = mean of same-side houses within 500 ft (drop max/min) when it differs >5 ft from the minimum,B17A-376.1; T10B-252.1
+accessory_structures_twp,Township,Accessory: no front yard; <=100 sf & 10 ft -> 3 ft setback; <=20 ft -> 5 ft; <=25 ft/2 story -> principal setbacks; pools >250 sf -> 15 ft,T10B-256.2
+borough_side_rear_min,Borough,Non-fire-resistive buildings need at least R4 side/rear yards,B17A-376(b)

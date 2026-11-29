@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sources and methods | Princeton Zoning Check</title>
+<meta name="description" content="Where the Princeton Zoning Check data comes from, how current it is, and how the screening works.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root { --ink: #18222d; --ink-2: #4a5866; --line: #d5dbe1; --page: #eef1f4; --slate: #1d4f6e; --slate-dark: #143a52; --focus: #f2b705; --chk-bg: #fbf1e1; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font: 400 17px/1.6 "Public Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--page); -webkit-font-smoothing: antialiased; }
+a { color: var(--slate); text-underline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.topbar { display: flex; align-items: center; gap: 12px; padding: 10px 20px; background: var(--slate-dark); color: #fff; }
+.topbar a { color: #fff; font-weight: 600; text-decoration: none; font-size: 17px; }
+main { max-width: 760px; margin: 0 auto; padding: 28px 16px 60px; background: #fff; min-height: calc(100vh - 46px); }
+@media (min-width: 800px) { main { padding: 36px 48px 72px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); } }
+h1 { font-size: 32px; line-height: 1.2; margin: 0 0 12px; letter-spacing: -.01em; }
+h2 { font-size: 21px; margin: 36px 0 8px; padding-top: 18px; border-top: 1px solid var(--line); }
+.callout { background: var(--chk-bg); border-left: 4px solid #8a5300; padding: 14px 16px; margin: 18px 0; }
+.callout p { margin: 0; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 10px 0; }
+th, td { text-align: left; vertical-align: top; padding: 9px 10px 9px 0; border-bottom: 1px solid var(--line); }
+th { font-size: 13.5px; color: var(--ink-2); font-weight: 600; border-bottom: 2px solid var(--ink); }
+td:last-child { white-space: nowrap; }
+@media (max-width: 560px) { table, tbody, tr, td { display: block; } thead { display: none; } tr { padding: 10px 0; border-bottom: 1px solid var(--line); } td { border: 0; padding: 2px 0; white-space: normal !important; } td:first-child { font-weight: 600; } }
+ul { padding-left: 22px; } li { margin: 4px 0; }
+.back { display: inline-block; margin-bottom: 18px; }
+.small { font-size: 14.5px; color: var(--ink-2); }
+</style>
+</head>
+<body>
+<header class="topbar"><a href="index.html">Princeton Zoning Check</a></header>
+<main>
+  <a class="back" href="index.html">Back to the map</a>
+  <h1>Sources, data dates and methods</h1>
+  <p>Princeton Zoning Check is a student prototype from the CEE420 course. It compares each home in Princeton, NJ with the zoning rules for its district, using public maps and tax records. It is not an official town service.</p>
+  <div class="callout"><p><b>This is a screening estimate, not a legal zoning determination.</b> Measurements come from maps, not a survey, and some rules can’t be checked from maps at all. Before you plan any work, ask the Princeton Zoning Officer to confirm what applies to your property.</p></div>
+
+  <h2>What the results mean</h2>
+  <ul>
+    <li><b>Conforms:</b> the estimate meets the rule with room to spare for map error.</li>
+    <li><b>Needs a closer look:</b> too close to call, or the data for this lot is less reliable (for example a corner lot, an irregular lot, or a house outline the maps disagree on).</li>
+    <li><b>May conflict:</b> the estimate misses the rule by more than the expected map error. Many older homes were built before today’s rules and are allowed to stay as they are.</li>
+  </ul>
+  <p>Margins used for map error: 3 ft for yards, 3% for lot area, 5% for lot width, depth and frontage, and 10% for floor area.</p>
+
+  <h2>Data and how current it is</h2>
+  <table>
+    <thead><tr><th>What</th><th>Source</th><th>As of</th></tr></thead>
+    <tbody>
+      <tr><td>Zoning rules</td><td>Princeton Code on ecode360: former Borough Chapter B17A and former Township Chapter T10B</td><td>Through Oct 12, 2026</td></tr>
+      <tr><td>Zoning districts</td><td>Princeton GIS, “Zoning_Authoritative” layer</td><td>Oct 2026</td></tr>
+      <tr><td>Lot lines and tax records</td><td>Princeton GIS parcels and assessor records (living area, stories, year built)</td><td>2025</td></tr>
+      <tr><td>House outlines</td><td>OpenStreetMap (through Overture Maps), FEMA / ORNL USA Structures, and Microsoft building footprints, with the best outline chosen for each home</td><td>Microsoft Feb 2026; Overture Nov 18, 2026</td></tr>
+      <tr><td>Building heights</td><td>Microsoft and USA Structures height estimates, checked against assessor story counts</td><td>2026</td></tr>
+      <tr><td>Zoning Board history</td><td>Princeton Zoning Board of Adjustment agendas and minutes</td><td>2020 to 2026</td></tr>
+      <tr><td>Base map and aerial photo</td><td>Esri</td><td>Current</td></tr>
+    </tbody>
+  </table>
+  <p class="small">Data was assembled on Nov 28, 2026. Work done since then, or approved by a variance, won’t show up.</p>
+
+  <h2>How each home is checked</h2>
+  <ul>
+    <li>The lot is matched to its zoning district and to the rules for a single-family or two-family home there.</li>
+    <li>Lot size, width, depth and frontage are measured from the lot lines.</li>
+    <li>Front, side and rear yards are measured from the house outline to the lot lines.</li>
+    <li>Floor area comes from the assessor’s living area. Coverage comes from the house and accessory building outlines.</li>
+    <li>Height is a rough estimate, so it is only marked as conforming when it is well under the limit.</li>
+  </ul>
+  <p>Not checked yet: the height-to-setback ratio, garage and façade design standards, driveways and patios in hard-surface coverage, and lots in cluster, affordable-housing or special districts.</p>
+
+  <h2>Privacy</h2>
+  <p>Owner names are not used anywhere. The public map does not colour homes by result, so nobody can browse which homes may conflict. You see a result only for the address or lot you choose. Town-wide patterns are shown by area, in hexagons with at least 10 homes.</p>
+
+  <h2 id="report">Report a problem</h2>
+  <p>If something looks wrong for a lot, such as the house outline, a lot line, the district or a result, use the “Report a problem” link under that lot’s result, or <a href="https://docs.google.com/forms/d/e/1FAIpQLSfKQcea_gC8jdck4GF5LKV1BYS89-alkEpAQ3WAzqMPfC7HSA/viewform" target="_blank" rel="noopener">the report form</a>. Please say what looks wrong. Corrections are checked by hand and fixed in the next data update.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,1179 @@
+<!doctype html>
+<html lang="en" data-mode="public">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Princeton Zoning Check</title>
+<meta name="description" content="Look up a Princeton, NJ home and see how it compares with the zoning rules for its district.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* ------------------------------------------------------------------ tokens
+   Calm civic palette: slate ink on white, one slate-blue for actions,
+   status colours reserved for results and always paired with an icon + words. */
+:root {
+  --ink: #18222d;        /* body text */
+  --ink-2: #4a5866;      /* secondary text, 7:1 on white */
+  --line: #d5dbe1;       /* rules and borders */
+  --page: #eef1f4;       /* page background behind the panel */
+  --surface: #ffffff;
+  --slate: #1d4f6e;      /* links, buttons, focus, selected lot */
+  --slate-dark: #143a52;
+  --slate-tint: #e6eef4;
+  --ok: #17663f;   --ok-bg: #e7f3ec;
+  --bad: #a3221b;  --bad-bg: #fbeceb;
+  --chk: #8a5300;  --chk-bg: #fbf1e1;
+  --focus: #f2b705;
+  --panel-w: 460px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font: 400 17px/1.55 "Public Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink); background: var(--page);
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--slate); text-underline-offset: 2px; }
+a:hover { color: var(--slate-dark); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.skip { position: absolute; left: 12px; top: -60px; z-index: 3000; background: #fff; color: var(--slate-dark); padding: 10px 14px; border-radius: 6px; font-weight: 600; }
+.skip:focus { top: 10px; }
+.sr { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* desktop: the app is exactly one screen; only the side panel scrolls */
+@media screen and (min-width: 821px) { html, body { overflow: hidden; } }
+#loading { position: fixed; inset: 0; z-index: 4000; display: grid; place-items: center; background: var(--page); color: var(--ink-2); font-size: 16px; }
+#loading .spin { width: 28px; height: 28px; border: 3px solid var(--line); border-top-color: var(--slate); border-radius: 50%; margin: 0 auto 12px; animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+[hidden] { display: none !important; }
+
+/* ------------------------------------------------------------------ frame */
+#app { display: grid; grid-template-columns: var(--panel-w) 1fr; grid-template-rows: auto 1fr; height: 100vh; }
+.topbar {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 10px 20px;
+  background: var(--slate-dark); color: #fff;
+}
+.topbar .mark { width: 26px; height: 26px; flex: none; }
+.topbar strong { font-size: 17px; font-weight: 600; letter-spacing: -.005em; }
+.topbar .note { margin-left: auto; font-size: 13.5px; color: #c9d6e0; }
+#side { background: var(--surface); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+#map { min-height: 0; }
+
+/* trust footer: always visible at the bottom of the side panel */
+.panel-foot { flex: none; border-top: 1px solid var(--line); padding: 10px 24px 12px; font-size: 13.5px; line-height: 1.45; color: var(--ink-2); background: var(--surface); }
+.panel-foot b { color: var(--ink); font-weight: 600; }
+.panel-foot a { color: var(--slate-dark); }
+.mode-badge { margin-left: 10px; font-size: 12.5px; font-weight: 600; padding: 2px 8px; border-radius: 10px; background: #f3c969; color: #2a2108; }
+.who { background: var(--page); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 0 0 16px; font-size: 14.5px; }
+.who b { display: block; margin-bottom: 2px; }
+.report { font-size: 14.5px; margin: 10px 0 0; }
+
+/* view switch */
+.switch { display: flex; margin: 16px 24px 0; border: 1px solid var(--line); border-radius: 8px; padding: 3px; background: var(--page); }
+.switch button {
+  flex: 1; border: 0; background: transparent; padding: 8px 10px; border-radius: 6px; cursor: pointer;
+  font-family: inherit; font-size: 15px; font-weight: 500; color: var(--ink-2);
+}
+.switch button:hover { color: var(--ink); }
+.switch button[aria-selected="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(24,34,45,.12); }
+.pane { display: none; padding: 20px 24px 32px; overflow-y: auto; flex: 1; }
+.pane.on { display: block; }
+
+/* ------------------------------------------------------------------ type */
+h1, h2, h3 { color: var(--ink); line-height: 1.2; margin: 0; }
+.lead-title { font-size: 30px; font-weight: 700; letter-spacing: -.015em; margin: 6px 0 10px; }
+.lead { font-size: 17px; color: var(--ink-2); margin: 0 0 20px; max-width: 34em; }
+h2.section { font-size: 20px; font-weight: 700; margin: 32px 0 10px; letter-spacing: -.005em; }
+p { margin: 0 0 12px; }
+.small { font-size: 14.5px; color: var(--ink-2); }
+
+/* ------------------------------------------------------------------ search */
+.search-label { display: block; font-weight: 600; font-size: 16px; margin-bottom: 6px; }
+.search { position: relative; display: flex; }
+.search input {
+  flex: 1; min-width: 0; height: 52px; padding: 0 16px; font: inherit; font-size: 18px; color: var(--ink);
+  border: 2px solid var(--ink); border-right: 0; border-radius: 6px 0 0 6px; background: #fff;
+}
+.search input::-webkit-search-cancel-button { cursor: pointer; }
+.search .go {
+  flex: none; height: 52px; padding: 0 18px; border: 0; border-radius: 0 6px 6px 0; cursor: pointer;
+  background: var(--slate); color: #fff; font: inherit; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px;
+}
+.search .go:hover { background: var(--slate-dark); }
+.hint-err { color: var(--bad); font-size: 15px; margin: 8px 0 0; }
+.search input::placeholder { color: #6b7885; }
+#sugg {
+  position: absolute; z-index: 1001; left: 0; right: 0; top: calc(100% - 2px); background: #fff;
+  border: 2px solid var(--ink); border-top: 1px solid var(--line); border-radius: 0 0 6px 6px;
+  list-style: none; margin: 0; padding: 4px 0; max-height: 300px; overflow-y: auto;
+}
+#sugg:empty { display: none; }
+#sugg li { padding: 10px 16px; cursor: pointer; font-size: 16px; min-height: 44px; }
+#sugg li small { color: var(--ink-2); font-size: 14px; margin-left: 6px; }
+#sugg li.on, #sugg li:hover { background: var(--slate-tint); }
+#sugg li.none { color: var(--ink-2); cursor: default; background: none; }
+.examples { margin: 12px 0 0; font-size: 15px; color: var(--ink-2); }
+.examples button { font: inherit; color: var(--slate); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.or-map { font-size: 15px; color: var(--ink-2); margin: 10px 0 0; }
+
+/* start screen: the three steps really are a sequence */
+.how { margin: 30px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.how li { display: grid; grid-template-columns: 30px 1fr; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.how .n { width: 28px; height: 28px; border-radius: 50%; background: var(--slate-tint); color: var(--slate); font-weight: 700; font-size: 15px; display: grid; place-items: center; }
+.how b { display: block; font-weight: 600; }
+.how span.t { font-size: 15.5px; color: var(--ink-2); }
+
+/* ------------------------------------------------------------------ result */
+.back { font: inherit; min-height: 24px; font-size: 15px; background: none; border: 0; padding: 0; color: var(--slate); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; margin: 18px 0 14px; }
+.addr { font-size: 28px; font-weight: 700; letter-spacing: -.015em; margin: 0 0 6px; }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 18px; font-size: 15.5px; color: var(--ink-2); }
+.facts b { color: var(--ink); font-weight: 600; }
+
+.answer { border-left: 6px solid var(--ink-2); padding: 14px 16px 12px; border-radius: 0 6px 6px 0; background: var(--page); }
+.answer.meets { border-color: var(--ok); background: var(--ok-bg); }
+.answer.may_conflict { border-color: var(--bad); background: var(--bad-bg); }
+.answer.verify { border-color: var(--chk); background: var(--chk-bg); }
+.answer .head { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 6px; }
+.answer .head .ic { flex: none; margin-top: 1px; }
+.answer.meets .ic { color: var(--ok); } .answer.may_conflict .ic { color: var(--bad); } .answer.verify .ic { color: var(--chk); }
+.answer h2 { font-size: 21px; font-weight: 700; letter-spacing: -.01em; }
+.tally { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 2px 0 10px; padding: 0; list-style: none; }
+.tally li { margin: 0; font-size: 14.5px; }
+.tally .st { font-size: 14.5px; }
+.tally .st b { font-weight: 700; margin-right: 2px; }
+.answer p, .answer li { font-size: 16px; }
+.answer ul { margin: 8px 0 10px; padding-left: 20px; }
+.answer li { margin-bottom: 4px; }
+.answer p:last-child { margin-bottom: 0; }
+
+/* actions + in-page navigation */
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+.btn2 {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 14px; cursor: pointer;
+  font: inherit; font-size: 15px; font-weight: 600; color: var(--slate); background: #fff;
+  border: 1.5px solid #9fb3c3; border-radius: 6px;
+}
+.btn2:hover { border-color: var(--slate); background: var(--slate-tint); }
+.btn2 svg { flex: none; }
+.btn2.maponly { display: none; }
+.toc { position: sticky; top: -20px; z-index: 5; margin: 24px -24px 0; padding: 10px 24px; background: rgba(255,255,255,.97);
+  border-bottom: 1px solid var(--line); display: flex; gap: 4px 14px; flex-wrap: wrap; font-size: 14px; }
+.toc a { color: var(--ink-2); text-decoration: none; padding: 3px 0; border-bottom: 2px solid transparent; }
+.toc a:hover { color: var(--slate); border-bottom-color: var(--slate); }
+h2.section { scroll-margin-top: 56px; }
+.copied { font-size: 14px; color: var(--ok); align-self: center; }
+
+/* lot drawing */
+.sketch svg { width: 100%; height: auto; display: block; background: #fbfcfd; border: 1px solid var(--line); border-radius: 6px; }
+.key { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14.5px; color: var(--ink-2); margin: 8px 0 0; padding: 0; list-style: none; }
+.key i { display: inline-block; width: 14px; height: 14px; border-radius: 2px; vertical-align: -2px; margin-right: 6px; border: 1px solid rgba(0,0,0,.25); }
+
+/* what you could add */
+.build { margin: 0; display: grid; grid-template-columns: 1fr auto; border-top: 1px solid var(--line); }
+.build dt, .build dd { margin: 0; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.build dt { font-size: 16px; }
+.build dt small { display: block; font-size: 14px; color: var(--ink-2); }
+.build dd { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; padding-left: 16px; }
+.meter { height: 10px; background: #e3e8ed; border-radius: 5px; overflow: hidden; margin: 12px 0 4px; }
+.meter i { display: block; height: 100%; background: var(--slate); border-radius: 5px; }
+.meter i.over { background: var(--bad); }
+.meter-l { display: flex; justify-content: space-between; font-size: 14px; color: var(--ink-2); }
+.callout { border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; margin: 12px 0 0; font-size: 16px; }
+
+/* rule-by-rule table */
+table.rules { width: 100%; border-collapse: collapse; font-size: 15.5px; }
+.rules caption { text-align: left; font-size: 14.5px; color: var(--ink-2); padding-bottom: 8px; }
+.rules th { text-align: left; font-weight: 600; font-size: 14.5px; color: var(--ink-2); padding: 8px 8px 8px 0; border-bottom: 2px solid var(--ink); }
+.rules th.num, .rules td.num { text-align: right; }
+.rules td { padding: 10px 8px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.rules td:last-child, .rules th:last-child { padding-right: 0; padding-left: 6px; }
+.rules td.num { font-variant-numeric: tabular-nums; }
+.rules .v { white-space: nowrap; display: block; }
+.rules small.q { display: block; font-size: 13px; color: var(--ink-2); }
+.rules details summary { cursor: pointer; list-style: none; }
+.rules details summary::-webkit-details-marker { display: none; }
+.rules details summary span { border-bottom: 1px dotted var(--ink-2); }
+.rules details p { font-size: 14.5px; color: var(--ink-2); margin: 6px 0 0; }
+.st { display: inline-flex; align-items: flex-start; gap: 5px; font-weight: 600; font-size: 14.5px; line-height: 1.3; }
+.st svg { flex: none; margin-top: 1px; }
+.st.meets { color: var(--ok); } .st.may_conflict { color: var(--bad); } .st.verify { color: var(--chk); } .st.not_checked { color: var(--ink-2); font-weight: 500; }
+
+ul.plain { padding-left: 20px; margin: 0; }
+ul.plain li { margin-bottom: 8px; font-size: 16px; }
+.next { background: var(--slate-tint); border-radius: 6px; padding: 14px 16px; margin-top: 28px; }
+.next h2 { font-size: 18px; margin-bottom: 6px; }
+.next p { font-size: 16px; }
+.fine { font-size: 14px; color: var(--ink-2); margin-top: 22px; }
+
+/* neighbourhood view */
+select { width: 100%; height: 46px; padding: 0 12px; font: inherit; font-size: 16px; border: 2px solid var(--ink); border-radius: 6px; background: #fff; color: var(--ink); }
+.stats { margin: 0; display: grid; grid-template-columns: 1fr auto; border-top: 1px solid var(--line); }
+.stats dt, .stats dd { margin: 0; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 15.5px; }
+.stats dd { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stats .hl { font-weight: 700; background: var(--slate-tint); }
+
+/* what-if tool */
+.wf-head { margin: 18px 0 0; padding: 16px 16px 14px; border-radius: 8px; background: var(--slate-tint); }
+.wf-head .kicker { font-size: 14.5px; color: var(--ink-2); margin: 0 0 2px; }
+.wf-head .big { font-size: 28px; font-weight: 700; letter-spacing: -.015em; line-height: 1.15; margin: 0; color: var(--ink); }
+.wf-head .big.good { color: var(--ok); } .wf-head .big.bad { color: var(--bad); }
+.wf-head .sub { font-size: 15.5px; margin: 6px 0 12px; }
+.bars { display: grid; grid-template-columns: 96px 1fr; gap: 6px 10px; align-items: center; font-size: 13.5px; color: var(--ink-2); }
+.bar { display: flex; height: 18px; border-radius: 3px; overflow: hidden; background: #fff; }
+.bar i { display: block; height: 100%; }
+.bar i.meets { background: #2f9e62; } .bar i.verify { background: #e3b04b; } .bar i.may_conflict { background: #d9443c; } .bar i.not_checked { background: #c5ccd3; }
+.barkey { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; font-size: 13.5px; color: var(--ink-2); }
+.barkey i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.ideas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 0; }
+.idea { text-align: left; font: inherit; cursor: pointer; background: #fff; border: 1.5px solid #c3d0db; border-radius: 8px; padding: 10px 12px; color: var(--ink); }
+.idea b { display: block; font-size: 15px; font-weight: 600; color: var(--slate-dark); }
+.idea span { display: block; font-size: 13.5px; color: var(--ink-2); line-height: 1.4; margin-top: 2px; }
+.idea:hover { border-color: var(--slate); background: var(--slate-tint); }
+.idea[aria-pressed="true"] { border-color: var(--slate); box-shadow: inset 0 0 0 1.5px var(--slate); background: var(--slate-tint); }
+.wf-note { font-size: 14.5px; color: var(--ink-2); margin: 10px 0 0; }
+.linkbtn { font: inherit; font-size: 15px; background: none; border: 0; padding: 0; color: var(--slate); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.rrow { padding: 14px 0 14px 0; border-bottom: 1px solid var(--line); }
+.rrow:first-child { border-top: 1px solid var(--line); }
+.rrow.changed { border-left: 4px solid var(--slate); padding-left: 12px; margin-left: -16px; }
+.rrow .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rrow label { font-weight: 600; font-size: 15.5px; }
+.rrow .numw { display: flex; align-items: center; gap: 5px; flex: none; }
+.rrow input[type=number] { width: 92px; height: 38px; padding: 0 6px; font: inherit; font-size: 16px; text-align: right; border: 1.5px solid #9fb3c3; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.rrow .unit { font-size: 13.5px; color: var(--ink-2); min-width: 30px; }
+.rrow svg.hist { display: block; width: 100%; height: 38px; margin: 8px 0 0; }
+.rrow input[type=range] { width: 100%; accent-color: var(--slate); margin: 2px 0 0; }
+.rrow .line { font-size: 14px; color: var(--ink-2); margin: 4px 0 0; line-height: 1.45; }
+.rrow .line b { color: var(--ink); font-weight: 600; }
+.rrow .impact { font-size: 14.5px; margin: 4px 0 0; }
+.rrow .impact .good { color: var(--ok); font-weight: 600; } .rrow .impact .bad { color: var(--bad); font-weight: 600; }
+table.cmp { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-top: 10px; font-variant-numeric: tabular-nums; }
+.cmp th { text-align: right; font-weight: 600; font-size: 13px; color: var(--ink-2); padding: 6px 0 6px 8px; border-bottom: 2px solid var(--ink); vertical-align: bottom; }
+.cmp th:first-child, .cmp td:first-child { text-align: left; padding-left: 0; }
+.cmp td:first-child { white-space: nowrap; }
+.cmp td { text-align: right; padding: 8px 0 8px 8px; border-bottom: 1px solid var(--line); }
+.cmp tr.cur td { background: var(--slate-tint); font-weight: 600; }
+.cmp td.good { color: var(--ok); } .cmp td.bad { color: var(--bad); }
+.exports { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
+
+/* ------------------------------------------------------------------ map chrome */
+.leaflet-container { font-family: inherit; background: #e8ecef; }
+.mapkey { background: #fff; padding: 10px 12px; border-radius: 6px; box-shadow: 0 1px 4px rgba(24,34,45,.25); font-size: 14px; line-height: 1.55; color: var(--ink); max-width: 240px; }
+.mapkey b { display: block; font-weight: 600; margin-bottom: 4px; }
+.mapkey i { display: inline-block; width: 14px; height: 12px; margin-right: 7px; vertical-align: -1px; border: 1px solid rgba(0,0,0,.25); border-radius: 2px; }
+.mapkey label { display: flex; gap: 7px; align-items: center; cursor: pointer; font-weight: 600; margin-bottom: 6px; }
+.mapkey .sub { font-size: 12.5px; color: var(--ink-2); margin-top: 6px; line-height: 1.4; }
+.leaflet-control-layers { border-radius: 6px !important; font-size: 14px; }
+.maphint { background: rgba(24,34,45,.88); color: #fff; padding: 8px 8px 8px 14px; border-radius: 6px; font-size: 14.5px; display: flex; align-items: center; gap: 10px; box-shadow: 0 1px 4px rgba(24,34,45,.3); }
+.maphint button { font: inherit; font-size: 14px; font-weight: 600; background: #fff; color: var(--slate-dark); border: 0; border-radius: 4px; padding: 5px 10px; cursor: pointer; }
+.leaflet-control-scale-line { border-color: #4a5866; color: #18222d; background: rgba(255,255,255,.8); }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+
+/* ------------------------------------------------------------------ small screens: search first, map below */
+@media (max-width: 820px) {
+  #app { display: block; height: auto; }
+  #side { border-right: 0; }
+  .pane { overflow: visible; padding: 18px 18px 26px; }
+  .switch { margin: 14px 18px 0; }
+  #map { height: 62vh; border-top: 1px solid var(--line); }
+  .topbar .note { display: none; }
+  .panel-foot { padding: 12px 18px 14px; }
+  .mapkey { font-size: 12.5px; line-height: 1.45; padding: 7px 9px; max-width: 190px; }
+  .mapkey .sub { font-size: 11.5px; }
+  .lead-title { font-size: 26px; }
+  .toc { margin: 20px -18px 0; padding: 10px 18px; top: 0; }
+  .btn2.maponly { display: inline-flex; }
+}
+
+/* ------------------------------------------------------------------ printing a summary to take to the zoning office */
+@media print {
+  @page { margin: 16mm; }
+  body { background: #fff; font-size: 12pt; }
+  #app { display: block; height: auto; }
+  #map, .switch, .panel-foot, .report, .actions, .toc, .back, .search-label, .search, #p-hood, #p-what, .topbar .mark, .skip, #loading { display: none !important; }
+  .topbar { background: none; color: var(--ink); padding: 0 0 8px; border-bottom: 1px solid var(--ink); }
+  .topbar .note { display: inline !important; color: var(--ink-2); }
+  #side { border: 0; }
+  .pane { display: block !important; overflow: visible; padding: 0; }
+  .answer, .next, .sketch svg { break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .rules details p { display: none; }
+  a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 10pt; color: var(--ink-2); }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#addr">Skip to address search</a>
+<div id="loading" role="status"><div><div class="spin" aria-hidden="true"></div>Loading Princeton lot data…</div></div>
+<div id="app">
+  <header class="topbar">
+    <svg class="mark" viewBox="0 0 26 26" aria-hidden="true">
+      <rect x="2" y="2" width="22" height="22" rx="3" fill="none" stroke="#fff" stroke-width="1.6"/>
+      <rect x="7" y="9" width="9" height="10" fill="#fff" opacity=".9"/>
+      <path d="M2 6.5h22M2 21h22M5 2v22M21 2v22" stroke="#fff" stroke-width=".9" stroke-dasharray="1.6 1.6" opacity=".6"/>
+    </svg>
+    <strong>Princeton Zoning Check</strong>
+    <span id="mode-badge" class="mode-badge" hidden>Planner view</span>
+    <span class="note">Student prototype (CEE420). Not an official town service.</span>
+  </header>
+
+  <aside id="side">
+    <div class="switch" role="tablist" aria-label="View">
+      <button id="t-check" role="tab" aria-selected="true" aria-controls="p-check" tabindex="0">Look up a home</button>
+      <button id="t-hood" role="tab" aria-selected="false" aria-controls="p-hood" tabindex="-1">Neighborhoods</button>
+      <button id="t-what" role="tab" aria-selected="false" aria-controls="p-what" tabindex="-1">Rule changes</button>
+    </div>
+
+    <section id="p-check" class="pane on" role="tabpanel" aria-labelledby="t-check">
+      <div id="start">
+        <h1 class="lead-title">What can you build on your lot?</h1>
+        <p class="lead">Enter a Princeton address to see your zoning district, how your home measures against its rules, and roughly how much room is left to add on.</p>
+      </div>
+      <form id="find" role="search" novalidate>
+      <label class="search-label" for="addr">Street address</label>
+      <div class="search">
+        <input id="addr" type="search" placeholder="e.g. 12 Nassau St" autocomplete="off" spellcheck="false"
+               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sugg" aria-describedby="addr-err">
+        <button class="go" type="submit"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M13 13l5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Find</button>
+        <ul id="sugg" role="listbox" aria-label="Matching addresses"></ul>
+      </div>
+      <p id="addr-err" class="hint-err" hidden></p>
+      </form>
+      <div id="startmore">
+        <p class="examples">Try <button type="button" data-a="21 HILLTOP DRIVE">21 Hilltop Drive</button>, <button type="button" data-a="9 MACLEAN ST">9 Maclean Street</button> or <button type="button" data-a="35 BANK STREET">35 Bank Street</button>.</p>
+        <p class="or-map">You can also zoom in on the map and click any lot.</p>
+        <ol class="how">
+          <li><span class="n">1</span><div><b>Find your home</b><span class="t">We match your address to its lot and zoning district.</span></div></li>
+          <li><span class="n">2</span><div><b>Read the summary</b><span class="t">Each rule is compared with estimates from town maps, building outlines and tax records.</span></div></li>
+          <li><span class="n">3</span><div><b>Confirm before you build</b><span class="t">These are estimates. The Princeton Zoning Officer makes the official call.</span></div></li>
+        </ol>
+      </div>
+      <div id="result"></div>
+      <p id="announce" class="sr" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="p-hood" class="pane" role="tabpanel" aria-labelledby="t-hood">
+      <h1 class="lead-title" style="font-size:26px">Where do homes differ from today’s rules?</h1>
+      <p class="lead">Most older homes were built before the current rules. This map shows how common that is across town, area by area, without singling out any home.</p>
+      <label class="search-label" for="metric">Show the share of homes where</label>
+      <select id="metric">
+        <option value="bld">any building rule may conflict</option>
+        <option value="lot">the lot is smaller or narrower than today’s minimum</option>
+        <option value="r_side">the side yard may be too narrow</option>
+        <option value="r_side_combined">both side yards together may be too narrow</option>
+        <option value="r_far">the house may exceed the floor-area limit</option>
+        <option value="r_rear">the rear yard may be too shallow</option>
+      </select>
+      <p class="small" style="margin-top:10px">Each hexagon covers about 38 acres. Areas with fewer than 10 homes are hidden.</p>
+      <div id="hexinfo"><p class="small" style="margin-top:20px">Point at or tap a hexagon to see its numbers.</p></div>
+      <div id="townstats"></div>
+    </section>
+
+    <section id="p-what" class="pane" role="tabpanel" aria-labelledby="t-what">
+      <div class="who"><b>For town planners and the Zoning Board</b>Use this to test a change to a district’s rules before it is proposed or adopted: how many existing homes would come into line, and where. Residents can look up their own home in the first tab.</div>
+      <h1 class="lead-title" style="font-size:26px">Test a rule change</h1>
+      <p class="lead">Choose a district, then loosen or tighten its rules. Every home there is re-checked instantly against the new numbers. Results are counted by area, never shown home by home.</p>
+      <label class="search-label" for="wf-zone">District</label>
+      <select id="wf-zone"></select>
+      <div id="wf-head" class="wf-head" aria-live="polite"></div>
+
+      <h2 class="section">Start from an idea</h2>
+      <div class="ideas" role="group" aria-label="Ideas to try">
+        <button type="button" class="idea" data-preset="built"><b>Match what’s built</b><span>Set each yard to what three in four homes here already have.</span></button>
+        <button type="button" class="idea" data-preset="far10"><b>A bit more floor area</b><span>Raise the floor-area limit by 10%.</span></button>
+        <button type="button" class="idea" data-preset="lots"><b>Legalize typical lots</b><span>Set lot size and width minimums to the median lot here.</span></button>
+        <button type="button" class="idea" data-preset="side"><b>Narrower side yards</b><span>Allow side yards 3 ft narrower than today.</span></button>
+      </div>
+      <p id="wf-preset-note" class="wf-note"></p>
+      <p style="margin:8px 0 0"><button type="button" class="linkbtn" id="wf-reset">Reset to today’s rules</button></p>
+
+      <h2 class="section">Adjust the rules</h2>
+      <p class="small">Each chart shows the homes in this district. <span style="color:#1f7a4a;font-weight:600">Green</span> bars meet the setting, <span style="color:#b33a30;font-weight:600">red</span> bars fall short, and the dashed line marks today’s rule.</p>
+      <div id="wf-rules"></div>
+
+      <h2 class="section">Every district side by side</h2>
+      <p class="small">Share of homes with a possible building conflict today, and with each idea applied to that district alone.</p>
+      <div id="wf-compare"></div>
+
+      <h2 class="section">Use these results</h2>
+      <p class="small">Copy a plain-text summary of this scenario for a memo or brief, or download the district table as a spreadsheet.</p>
+      <div class="exports">
+        <button type="button" class="btn2" id="wf-copy">Copy summary</button>
+        <button type="button" class="btn2" id="wf-csv">Download district table (CSV)</button>
+      </div>
+      <p class="fine">Uses the same measurements and checks as the home lookup, with the same margins for map error. Rules this tool doesn’t check yet (height-to-setback ratio, garage and façade standards) are left out. Homes whose yards are too close to call stay in “Needs a closer look” whatever the rule.</p>
+    </section>
+    <footer class="panel-foot" role="contentinfo"><b>A screening estimate, not a legal zoning determination.</b> Only the Princeton Zoning Officer can decide whether a home conforms. <a href="about.html">Sources, data dates and methods</a></footer>
+  </aside>
+  <div id="map" role="region" aria-label="Map of Princeton lots"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="data/rules.js"></script>
+<script src="data/zones.js"></script>
+<script src="data/hexes.js"></script>
+<script src="data/parcels.js"></script>
+<script src="data/zba.js"></script>
+<script src="scenario.js"></script>
+<script>
+// ---------------- public vs planner view. Public (index.html, the published site): each person sees only the lot
+// they look up; the map is never coloured home by home, and the Rule changes tab is left out.
+// Planner (planner.html, built by scripts/13_build_site.py, not published): lot colours + Rule changes.
+const PLANNER = document.documentElement.dataset.mode === "planner";
+// Where "Report a problem" goes. A GitHub "new issue" link or any form URL; empty = the About page explains how.
+const REPORT_URL = "https://docs.google.com/forms/d/e/1FAIpQLSfKQcea_gC8jdck4GF5LKV1BYS89-alkEpAQ3WAzqMPfC7HSA/viewform";
+if (!PLANNER) { $id("t-what").remove(); $id("p-what").remove(); }
+else { $id("mode-badge").hidden = false; document.title = "Planner view | Princeton Zoning Check"; }
+function $id(i) { return document.getElementById(i); }
+const fmt = (v, unit = "", d = 0) => (v === null || v === undefined || Number.isNaN(v)) ? "–" :
+  Number(v).toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: 0 }) + unit;
+const sf = v => fmt(v, " sq ft");
+const ft = (v, d = 0) => fmt(v, " ft", d);
+const $ = id => document.getElementById(id);
+
+// ---------------- status vocabulary (same words in the panel, the table and the map key)
+const STATUS = {
+  meets:        { word: "Conforms",            map: "#2f9e62" },
+  may_conflict: { word: "May conflict",        map: "#d9443c" },
+  verify:       { word: "Needs a closer look", map: "#e39a1d" },
+  not_checked:  { word: "Not checked",         map: null },
+};
+const ICON = {
+  meets: `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M5.5 10.3l3 3 6-6.3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  may_conflict: `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.5l9 16H1z" fill="currentColor"/><path d="M10 7.5v4.6" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="10" cy="14.9" r="1.3" fill="#fff"/></svg>`,
+  verify: `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor"/><path d="M7.6 7.6a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.5v.6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="10" cy="14.8" r="1.2" fill="#fff"/></svg>`,
+  not_checked: `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 10h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
+};
+const status = s => { s = STATUS[s] ? s : "not_checked"; return `<span class="st ${s}">${ICON[s]}${STATUS[s].word}</span>`; };
+
+// ---------------- map + basemaps (Esri: no API key, works from a file; aerial photo from zoom 17)
+const map = L.map("map", { preferCanvas: true, zoomControl: true }).setView([40.355, -74.665], 13);
+const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/";
+const ATTR = "Tiles &copy; Esri &mdash; Esri, HERE, Garmin, Maxar, &copy; OpenStreetMap contributors";
+const lightMap = L.layerGroup([
+  L.tileLayer(ESRI + "Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", { maxZoom: 20, maxNativeZoom: 16, attribution: ATTR }),
+  L.tileLayer(ESRI + "Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom: 20, maxNativeZoom: 16, zIndex: 2 }),
+]);
+const aerial = L.layerGroup([
+  L.tileLayer(ESRI + "World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 20, maxNativeZoom: 19, attribution: ATTR }),
+  L.tileLayer(ESRI + "Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}", { maxZoom: 20, maxNativeZoom: 19, zIndex: 2, opacity: 0.8 }),
+]);
+let baseChoice = "auto", onAerial = false, syncing = false;
+const AERIAL_ZOOM = 17;
+function syncBase() {
+  const want = baseChoice === "auto" ? (map.getZoom() >= AERIAL_ZOOM ? aerial : lightMap) : baseChoice;
+  const other = want === aerial ? lightMap : aerial;
+  syncing = true;
+  if (map.hasLayer(other)) map.removeLayer(other);
+  if (!map.hasLayer(want)) want.addTo(map);
+  syncing = false;
+  if (onAerial !== (want === aerial)) { onAerial = want === aerial; restyleParcels(); }
+}
+L.control.layers({ "Map": lightMap, "Aerial photo": aerial }, null, { position: "topright" }).addTo(map);
+L.control.scale({ imperial: true, metric: false, position: "bottomleft" }).addTo(map);
+const REDUCE = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+map.on("baselayerchange", e => { if (syncing) return; baseChoice = e.layer; if (onAerial !== (e.layer === aerial)) { onAerial = e.layer === aerial; restyleParcels(); } });
+
+// one shared canvas for every vector layer (separate canvases stack and the top one swallows clicks)
+const canvas = L.canvas({ padding: 0.3 });
+const zonesLayer = L.geoJSON(window.ZONES, {
+  renderer: canvas,
+  style: () => ({ color: "#5b6b7a", weight: 1, fill: false, dashArray: "3 3", opacity: .7 }),
+  onEachFeature: (f, l) => l.bindTooltip(() => districtName(f.properties.zone), { sticky: true })
+});
+
+// ---------------- lots. Colouring by result is for the planner view only: the project avoids
+// publicly labelling individual homes.
+const SHOW_LOT_COLORS = PLANNER;
+let colorLots = SHOW_LOT_COLORS;
+const polys = [], index = [];
+let selected = null;
+const lotKey = k => { const rec = window.PARCELS[k], p = rec.p; if (!p.has_rules) return null;
+  if (p.building_status === "meets" && !rec.f) return "verify";   // yards unmeasured: don't show as conforming
+  return STATUS[p.building_status] && STATUS[p.building_status].map ? p.building_status : "verify"; };
+function lineStyle(k) {
+  const c = colorLots && k !== undefined && lotKey(k) ? STATUS[lotKey(k)].map : null;
+  if (c) return { color: c, weight: onAerial ? 1.2 : 0.9, opacity: 0.95, fillColor: c, fillOpacity: onAerial ? 0.32 : 0.36 };
+  return onAerial ? { color: "#ffffff", weight: 0.8, opacity: 0.75, fillOpacity: 0 } : { color: "#7b8590", weight: 0.7, opacity: 1, fillOpacity: 0 };
+}
+const selStyle = () => onAerial ? { color: "#ffd400", weight: 3.5, opacity: 1, fillOpacity: 0 } : { color: "#1d4f6e", weight: 3.5, opacity: 1, fillColor: "#1d4f6e", fillOpacity: 0.06 };
+function restyleParcels() { polys.forEach((p, k) => p.setStyle(k === selected ? selStyle() : lineStyle(k))); }
+
+const ABBR = { STREET: "ST", AVENUE: "AVE", ROAD: "RD", LANE: "LN", DRIVE: "DR", PLACE: "PL", COURT: "CT", CIRCLE: "CIR",
+               TERRACE: "TER", BOULEVARD: "BLVD", PARKWAY: "PKWY", HIGHWAY: "HWY", NORTH: "N", SOUTH: "S", EAST: "E", WEST: "W" };
+const norm = a => (a || "").toUpperCase().replace(/[.,#]/g, " ").split(/\s+/).filter(Boolean).map(w => ABBR[w] || w).join(" ");
+window.PARCELS.forEach((rec, i) => {
+  const poly = L.polygon(rec.g.map(r => r.map(([x, y]) => [y, x])), { renderer: canvas, interactive: true, fill: true });
+  poly.setStyle(lineStyle(i));
+  poly.on("click", () => select(i));
+  polys.push(poly);
+  if (rec.p.property_location) index.push([norm(rec.p.property_location), i]);
+});
+const parcelLayer = L.layerGroup(polys);
+const detailLayer = L.layerGroup().addTo(map);
+syncBase();
+
+const lotKeyCtl = L.control({ position: "bottomright" });
+lotKeyCtl.onAdd = () => {
+  const d = L.DomUtil.create("div", "mapkey");
+  d.innerHTML = `<label><input type="checkbox" id="colorlots" ${colorLots ? "checked" : ""}> Colour lots by result</label>
+    <div id="lotkey"><i style="background:${STATUS.may_conflict.map}"></i>May conflict<br>
+    <i style="background:${STATUS.verify.map}"></i>Needs a closer look<br>
+    <i style="background:${STATUS.meets.map}"></i>Conforms<br>
+    <i style="background:transparent"></i>Not checked: not a house, or no rules yet</div>
+    <div class="sub">Building rules only: yards, floor area, coverage and height. Estimates, not official decisions.</div>`;
+  L.DomEvent.disableClickPropagation(d);
+  d.querySelector("#colorlots").addEventListener("change", e => {
+    colorLots = e.target.checked; d.querySelector("#lotkey").style.opacity = colorLots ? 1 : 0.35; restyleParcels();
+  });
+  return d;
+};
+const hintCtl = L.control({ position: "topleft" });
+hintCtl.onAdd = () => {
+  const d = L.DomUtil.create("div", "maphint");
+  d.innerHTML = `<span>Zoom in to see lot lines and click a lot</span><button type="button">Zoom in</button>`;
+  L.DomEvent.disableClickPropagation(d);
+  d.querySelector("button").onclick = () => map.setZoom(16, { animate: !REDUCE });
+  return d;
+};
+function syncParcels() {
+  const show = map.getZoom() >= 16 && currentTab === "check";
+  const hintOn = !!hintCtl.getContainer() && document.body.contains(hintCtl.getContainer());
+  const wantHint = !show && currentTab === "check" && selected === null;
+  if (wantHint && !hintOn) hintCtl.addTo(map);
+  if (!wantHint && hintOn) hintCtl.remove();
+  if (show && !map.hasLayer(parcelLayer)) parcelLayer.addTo(map);
+  if (!show && map.hasLayer(parcelLayer)) map.removeLayer(parcelLayer);
+  const on = !!lotKeyCtl.getContainer() && document.body.contains(lotKeyCtl.getContainer());
+  if (show && !on && PLANNER) lotKeyCtl.addTo(map);
+  if (!show && on) lotKeyCtl.remove();
+}
+map.on("zoomend", () => { syncParcels(); syncBase(); });
+
+// ---------------- address search ("Rd" = "Road", partial input, arrow keys)
+const inp = $("addr"), sugg = $("sugg");
+let hits = [], cur = -1;
+function search(q) {
+  const n = norm(q); if (n.length < 2) return [];
+  const toks = n.split(" "), out = [];
+  for (const [a, i] of index) {
+    if (a.startsWith(n)) out.push([0, a, i]);
+    else if (toks.every(t => a.split(" ").some(w => w.startsWith(t)))) out.push([1, a, i]);
+    if (out.length > 300) break;
+  }
+  return out.sort((x, y) => x[0] - y[0] || x[1].localeCompare(y[1], undefined, { numeric: true })).slice(0, 8);
+}
+const SUFFIX = { St: "Street", Ave: "Avenue", Rd: "Road", Dr: "Drive", Ln: "Lane", Pl: "Place", Ct: "Court", Cir: "Circle", Ter: "Terrace" };
+const title = a => (a || "").toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()).replace(/\b(St|Ave|Rd|Dr|Ln|Pl|Ct|Cir|Ter)$/, m => SUFFIX[m]);
+function drawSugg(noneMsg) {
+  if (!hits.length && noneMsg) { sugg.innerHTML = `<li class="none">${noneMsg}</li>`; inp.setAttribute("aria-expanded", "true"); return; }
+  sugg.innerHTML = hits.map(([, , i], k) => `<li role="option" id="opt${k}" aria-selected="${k === cur}" data-i="${i}" class="${k === cur ? "on" : ""}">${title(window.PARCELS[i].p.property_location)}<small>${window.PARCELS[i].p.zone || ""}</small></li>`).join("");
+  inp.setAttribute("aria-expanded", hits.length ? "true" : "false");
+  if (cur >= 0 && hits.length) inp.setAttribute("aria-activedescendant", "opt" + cur); else inp.removeAttribute("aria-activedescendant");
+}
+const err = $("addr-err");
+const showErr = m => { err.textContent = m || ""; err.hidden = !m; inp.setAttribute("aria-invalid", m ? "true" : "false"); };
+$("find").addEventListener("submit", e => {
+  e.preventDefault();
+  if (norm(inp.value).length < 2) { showErr("Type a house number and street name, for example 21 Hilltop Drive."); inp.focus(); return; }
+  const h = hits.length ? hits : search(inp.value);
+  if (h.length) select(h[Math.max(cur, 0)] ? h[Math.max(cur, 0)][2] : h[0][2]);
+  else { showErr("No Princeton home matches that address. Check the spelling, try just the number and street, or click the lot on the map."); inp.focus(); }
+});
+inp.addEventListener("input", () => {
+  showErr("");
+  hits = search(inp.value); cur = hits.length ? 0 : -1;
+  drawSugg(norm(inp.value).length >= 3 ? "No home found at that address. Check the spelling, or find the lot on the map." : "");
+});
+inp.addEventListener("keydown", e => {
+  if (e.key === "ArrowDown" && hits.length) { cur = (cur + 1) % hits.length; drawSugg(); e.preventDefault(); }
+  else if (e.key === "ArrowUp" && hits.length) { cur = (cur - 1 + hits.length) % hits.length; drawSugg(); e.preventDefault(); }
+  else if (e.key === "Escape") { hits = []; drawSugg(); }
+});
+sugg.addEventListener("mousedown", e => { const li = e.target.closest("li[data-i]"); if (li) { select(+li.dataset.i); e.preventDefault(); } });
+inp.addEventListener("blur", () => setTimeout(() => { hits = []; drawSugg(); }, 150));
+document.querySelectorAll(".examples button").forEach(b => b.addEventListener("click", () => { const h = search(b.dataset.a); if (h.length) select(h[0][2]); }));
+
+// ---------------- rules
+const RULES = window.RULES;
+const ruleFor = (zone, dtype) => RULES.districts.find(r => r.gis_zone === zone && r.dwelling_type === dtype) ||
+                                 RULES.districts.find(r => r.gis_zone === zone && r.dwelling_type === "single_family");
+const districtName = z => {
+  const m = (z || "").match(/^R-?(\w+)\s([BT])$/);
+  return m ? `R-${m[1]} residential district (former ${m[2] === "B" ? "Borough" : "Township"})` : (z ? `${z} district` : "Unknown district");
+};
+
+// ---------------- select a lot
+function select(i) {
+  const rec = window.PARCELS[i]; if (!rec) return;
+  if (currentTab !== "check") setTab("check");
+  if (selected !== null) polys[selected].setStyle(lineStyle(selected));
+  selected = i; hits = []; drawSugg();
+  const poly = polys[i];
+  poly.setStyle(selStyle()); poly.bringToFront();
+  if (!map.hasLayer(parcelLayer)) parcelLayer.addTo(map);
+  detailLayer.clearLayers();
+  const ll = rings => rings.map(r => r.map(([x, y]) => [y, x]));
+  if (rec.e) L.polygon(ll(rec.e), { renderer: canvas, color: "#2fbf6b", weight: 2, dashArray: "4 3", fillColor: "#2fbf6b", fillOpacity: 0.25, interactive: false }).addTo(detailLayer);
+  if (rec.f) L.polygon(ll(rec.f), { renderer: canvas, color: "#111418", weight: 1.2, fillColor: "#3a3f45", fillOpacity: 0.5, interactive: false }).addTo(detailLayer);
+  map.fitBounds(poly.getBounds(), { maxZoom: 19, padding: [60, 60], animate: !REDUCE });
+  inp.value = title(rec.p.property_location); showErr("");
+  $("start").hidden = true; $("startmore").hidden = true;
+  render(rec.p, rec);
+  $("p-check").scrollTop = 0;
+  const name = title(rec.p.property_location) || "Selected lot";
+  document.title = name + " | Princeton Zoning Check";
+  $("announce").textContent = "Showing results for " + name;
+  syncParcels();
+  const h1 = document.querySelector("#result .addr"); if (h1) h1.focus({ preventScroll: true });
+  try { history.replaceState(null, "", "#" + encodeURIComponent(rec.p.property_location || "")); } catch (e) {}
+}
+function reset() {
+  if (selected !== null) polys[selected].setStyle(lineStyle(selected));
+  selected = null; detailLayer.clearLayers();
+  $("result").innerHTML = ""; $("start").hidden = false; $("startmore").hidden = false;
+  inp.value = ""; inp.focus(); document.title = "Princeton Zoning Check"; syncParcels();
+  try { history.replaceState(null, "", location.pathname); } catch (e) {}
+}
+
+// ---------------- lot drawing: lot, area where the house may sit, and the house, to scale with north up
+function sketch(rec) {
+  const pts = rec.g.flat();
+  const lat0 = pts.reduce((s, p) => s + p[1], 0) / pts.length, lng0 = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+  const kx = Math.cos(lat0 * Math.PI / 180) * 365221, ky = 364567;   // feet per degree
+  const P = ([x, y]) => [(x - lng0) * kx, -(y - lat0) * ky];
+  const lot = pts.map(P), xs = lot.map(p => p[0]), ys = lot.map(p => p[1]);
+  const minx = Math.min(...xs), maxx = Math.max(...xs), miny = Math.min(...ys), maxy = Math.max(...ys);
+  const W = 400, H = 240, pad = 28, foot = 18;
+  const s = Math.min((W - 2 * pad) / (maxx - minx || 1), (H - 2 * pad - foot) / (maxy - miny || 1));
+  const ox = (W - (maxx - minx) * s) / 2, oy = (H - foot - (maxy - miny) * s) / 2;
+  const T = ([x, y]) => [((x - minx) * s + ox).toFixed(1), ((y - miny) * s + oy).toFixed(1)];
+  const path = rings => rings.map(r => "M" + r.map(p => T(P(p)).join(",")).join("L") + "Z").join("");
+  const nice = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find(n => n * s >= 50) || 1000;
+  const bar = nice * s;
+  return `<figure class="sketch" style="margin:0">
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Drawing of the lot${rec.e ? ", the area where the house may sit" : ""}${rec.f ? " and the house today" : ""}, north up">
+      <defs><pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#e3f2e9"/><line x1="0" y1="0" x2="0" y2="7" stroke="#2f9e62" stroke-width="1.5"/></pattern></defs>
+      <path d="${path(rec.g)}" fill="#fff" stroke="#18222d" stroke-width="2" stroke-linejoin="round"/>
+      ${rec.e ? `<path d="${path(rec.e)}" fill="url(#hatch)" stroke="#2f9e62" stroke-width="1.4" stroke-dasharray="5 3"/>` : ""}
+      ${rec.f ? `<path d="${path(rec.f)}" fill="#3a3f45" stroke="#18222d" stroke-width="1"/>` : ""}
+      <g transform="translate(${W - 20},20)" fill="#4a5866" font-size="11" text-anchor="middle"><path d="M0 -11 L5 4 L0 1 L-5 4Z"/><text y="16">N</text></g>
+      <g transform="translate(12,${H - 10})" font-size="11.5" fill="#4a5866"><rect width="${bar.toFixed(1)}" height="4" y="-6"/><text x="${(bar + 6).toFixed(1)}" y="-1">${nice} ft</text></g>
+    </svg></figure>
+    <ul class="key">
+      <li><i style="background:#fff;border-color:#18222d"></i>Your lot</li>
+      ${rec.e ? `<li><i style="background:repeating-linear-gradient(45deg,#2f9e62 0 1.5px,#e3f2e9 1.5px 5px);border-color:#2f9e62"></i>Where the house may sit</li>` : ""}
+      ${rec.f ? `<li><i style="background:#3a3f45"></i>House today (${SRC_NAME[rec.p.outline_source] || "building map"})</li>` : ""}
+    </ul>`;
+}
+
+// ---------------- result
+const SRC_NAME = { osm: "OpenStreetMap outline", usa: "FEMA USA Structures outline", ms: "Microsoft aerial outline" };
+const WHY = {
+  lot_area: "The smallest lot allowed when land is divided today. Older, smaller lots can still be built on and added to.",
+  lot_width: "How wide the lot is, measured along the street.",
+  lot_depth: "How far the lot runs back from the street.",
+  frontage: "Length of lot line touching the street.",
+  front: "Open space between the house and the street lot line.",
+  side: "Open space between the house and the closer side lot line.",
+  side_combined: "The two side yards added together.",
+  rear: "Open space between the house and the back lot line.",
+  far: "All floor space divided by lot area (the floor area ratio). It limits how big the house can be.",
+  coverage: "How much of the lot may be covered. In the former Township this counts driveways and patios too.",
+  height: "Building height. Estimates from aerial data are rough, so this can only be cleared or flagged.",
+};
+function ruleRows(p, r) {
+  const rows = [];
+  const add = (k, label, req, mine) => rows.push({ k, label, req, mine, st: p["chk_" + k] });
+  add("lot_area", "Lot size", "at least " + sf(r.min_lot_area_sqft), sf(p.lot_area_sqft));
+  if (r.min_lot_width_ft) add("lot_width", "Lot width", "at least " + ft(r.min_lot_width_ft), ft(p.lot_width_ft));
+  if (r.min_lot_depth_ft) add("lot_depth", "Lot depth", "at least " + ft(r.min_lot_depth_ft), ft(p.lot_depth_ft));
+  if (r.min_lot_frontage_ft) add("frontage", "Street frontage", "at least " + ft(r.min_lot_frontage_ft), ft(p.frontage_ft));
+  add("front", "Front yard", "at least " + ft(r.min_front_yard_ft) + (r.front_yard_mean_prevailing ? "*" : ""), ft(p.front_setback_ft, 1));
+  add("side", "Side yard", "at least " + ft(r.min_side_yard_ft), ft(p.side_min_ft, 1));
+  if (r.min_combined_side_ft) add("side_combined", "Both side yards", "at least " + ft(r.min_combined_side_ft), ft(p.side_combined_ft, 1));
+  add("rear", "Rear yard", "at least " + ft(r.min_rear_yard_ft), ft(p.rear_setback_ft, 1));
+  if (p.far_allowed_pct !== null && p.far_allowed_pct !== undefined)
+    add("far", "Floor area", "up to " + sf(p.far_allowed_pct / 100 * p.lot_area_sqft), p.bldg_sqft_assessor ? sf(p.bldg_sqft_assessor) : "–");
+  if (p.coverage_limit_pct) add("coverage", r.impervious_coverage_rule ? "Hard surfaces" : "Building coverage", "up to " + fmt(p.coverage_limit_pct, "%", 1),
+    p.bldg_coverage_pct !== null ? fmt(p.bldg_coverage_pct, "%", 1) + (r.impervious_coverage_rule ? " (buildings only)" : "") : "–");
+  if (r.max_height_ft) add("height", "Height", "up to " + ft(r.max_height_ft) + (r.max_stories ? `, ${r.max_stories} stories` : ""),
+    (p.height_est_ft ? "about " + ft(p.height_est_ft) : "–") + (p.stories_assessor ? `, ${p.stories_assessor} ${p.stories_assessor == 1 ? "story" : "stories"}` : ""));
+  return rows;
+}
+const reqCell = q => { const m = q.match(/^(at least|up to) (.*)$/); return m ? `<small class="q">${m[1] === "at least" ? "at least" : "up to"}</small>${m[2].split(", ").map(v => `<span class="v">${v}</span>`).join(" ")}` : q; };
+const mineCell = q => q.split(/(?= \(|, )/).map((v, i) => i ? `<small class="q">${v.replace(/^[ ,]+/, "")}</small>` : `<span class="v">${v}</span>`).join("");
+const LOT_KEYS = ["lot_area", "lot_width", "lot_depth", "frontage"];
+const sentence = x => `<b>${x.label}:</b> ${x.mine === "–" ? "couldn’t be measured" : x.mine.replace(/^about /, "") === x.mine ? "about " + x.mine : x.mine}. The rule is ${x.req.replace("*", "")}.`;
+function answer(p, rows, rec) {
+  const conf = rows.filter(x => x.st === "may_conflict" && !LOT_KEYS.includes(x.k));
+  const ver = rows.filter(x => x.st === "verify" && !LOT_KEYS.includes(x.k));
+  const lotConf = rows.filter(x => x.st === "may_conflict" && LOT_KEYS.includes(x.k));
+  const li = arr => `<ul>${arr.map(x => `<li>${sentence(x)}</li>`).join("")}</ul>`;
+  let cls, head, body = "";
+  if (conf.length) {
+    cls = "may_conflict"; head = "Parts of this home may not meet today’s rules";
+    body = li(conf) + `<p>That’s common for older homes and usually legal: a building that predates a rule can stay as it is. It matters when you plan work, because building further into a yard or adding floor area past the limit would likely need a variance.</p>`;
+  } else if (p.building_status === "meets" && !rec.f) {
+    cls = "verify"; head = "Nothing flagged, but the yards weren’t measured";
+    body = `<p>The lot size and floor area fit the rules. The yards couldn’t be checked because this house is missing from the building maps we use. That happens most with houses hidden by trees or built recently.</p>`;
+  } else if (p.building_status === "meets") {
+    cls = "meets"; head = "This home appears to meet today’s rules";
+    body = `<p>It clears every yard, floor-area and coverage rule we could measure, with room to spare for map error.</p>`;
+  } else {
+    cls = "verify"; head = "No clear problems, but some things need a closer look";
+    body = (ver.length ? li(ver) : "") + `<p>These are too close to call from map data, or the lot’s shape makes them hard to measure. A survey can settle it.</p>`;
+  }
+  if (!rec.f && cls !== "verify") body += `<p>We couldn’t find this house in any of the building maps we use, so its yards weren’t measured. That happens most with houses hidden by trees or built recently.</p>`;
+  else if (p.attached || (p.side_min_ft !== null && p.side_min_ft < 1 && p.principal_fp_sqft > 0.8 * p.lot_area_sqft))
+    body += `<p>This looks like an attached house. A side yard of 0 ft is normal for row and twin houses.</p>`;
+  if (lotConf.length) body += `<p>The lot is ${lotConf.some(x => x.k === "lot_area") ? "smaller" : "narrower"} than today’s minimum for new lots. That doesn’t stop you keeping or enlarging the house, as long as the addition meets the other rules.</p>`;
+  const n = s => rows.filter(x => x.st === s).length;
+  const tally = `<ul class="tally" aria-label="Rules checked">${["meets", "may_conflict", "verify"].filter(s => n(s))
+    .map(s => `<li><span class="st ${s}">${ICON[s]}<b>${n(s)}</b> ${STATUS[s].word.toLowerCase()}</span></li>`).join("")}</ul>`;
+  return `<div class="answer ${cls}"><div class="head"><span class="ic">${ICON[cls].replace('width="18" height="18"', 'width="24" height="24"')}</span><h2 id="s-summary" class="section-anchor">${head}</h2></div>${tally}${body}</div>`;
+}
+function buildSection(p, r) {
+  let h = `<h2 class="section" id="s-add">What you could add without a variance</h2>`;
+  if (p.far_allowed_pct !== null && p.far_allowed_pct !== undefined) {
+    const allowed = p.far_allowed_pct / 100 * p.lot_area_sqft, now = p.bldg_sqft_assessor || 0, room = allowed - now;
+    const w = Math.min(100, allowed ? 100 * now / allowed : 0);
+    h += now ? (room > 0
+        ? `<p>Roughly <b>${sf(Math.round(room / 10) * 10)} more floor space</b> before reaching the limit for this lot.</p>`
+        : `<p>The house is already <b>about ${sf(Math.round(-room / 10) * 10)} over</b> the floor-area limit, so adding living space would likely need a variance.</p>`)
+      : `<p>The floor-area limit for this lot is about <b>${sf(allowed)}</b>.</p>`;
+    h += `<div class="meter" role="img" aria-label="Floor space today is ${Math.round(100 * now / (allowed || 1))}% of the limit"><i class="${room < 0 ? "over" : ""}" style="width:${w}%"></i></div>
+      <div class="meter-l"><span>Today about ${sf(now)}</span><span>Limit about ${sf(allowed)}</span></div>`;
+  }
+  const yardsDeep = (r.min_front_yard_ft || 0) + (r.min_rear_yard_ft || 0), yardsWide = r.min_combined_side_ft || 2 * (r.min_side_yard_ft || 0);
+  if (!p.envelope_sqft || p.envelope_sqft < 300) {
+    const why = [];
+    if (p.lot_depth_ft && yardsDeep >= p.lot_depth_ft * 0.8) why.push(`the front and rear yards (${fmt(r.min_front_yard_ft)} + ${ft(r.min_rear_yard_ft)}) ${yardsDeep >= p.lot_depth_ft ? "are deeper than" : "take up most of"} the ${ft(p.lot_depth_ft)} lot`);
+    if (p.lot_width_ft && yardsWide >= p.lot_width_ft * 0.6) why.push(`the side yards (${ft(yardsWide)} together) ${yardsWide >= p.lot_width_ft ? "are as wide as" : "take up most of"} the ${ft(p.lot_width_ft)} width`);
+    h += `<div class="callout"><b>Little or no room under today’s yard rules.</b> ${why.length ? "Here " + why.join(", and ") + "." : "The required yards cover almost the whole lot."}
+      The house can stay as it is, but most additions that change its outside would need a variance. The Zoning Board sees many small lots like this and approves most reasonable requests.</div>`;
+  }
+  h += `<dl class="build" style="margin-top:16px">`;
+  if (p.envelope_sqft) h += `<dt>Area where the house may sit<small>Hatched on the drawing, shaded green on the map</small></dt><dd>${sf(p.envelope_sqft)}</dd>`;
+  if (p.coverage_limit_pct) h += `<dt>Most ${r.impervious_coverage_rule ? "hard surface allowed" : "building footprint allowed"}<small>${r.impervious_coverage_rule ? "Includes driveways and patios" : "All buildings together"}</small></dt><dd>${sf(p.coverage_limit_pct / 100 * p.lot_area_sqft)}</dd>`;
+  if (r.max_height_ft) h += `<dt>Height limit</dt><dd>${ft(r.max_height_ft)}${r.max_stories ? `, ${r.max_stories} stories` : ""}</dd>`;
+  h += `<dt>Yards to keep open<small>Front, side and rear</small></dt><dd>${fmt(r.min_front_yard_ft)}, ${fmt(r.min_side_yard_ft)} and ${ft(r.min_rear_yard_ft)}</dd>`;
+  if (r.min_combined_side_ft) h += `<dt>Both side yards together</dt><dd>${ft(r.min_combined_side_ft)}</dd>`;
+  h += `</dl><p class="small" style="margin-top:10px">An addition has to fit both the area where the house may sit and the floor-area limit. The drawing doesn’t yet apply ${r.min_combined_side_ft ? "the combined side-yard total, " : ""}${r.height_setback_ratio_raw ? "the rule that taller walls sit further from lot lines, " : ""}the neighbors’ average front setback, or allowances for porches and eaves. Sheds, garages and decks have their own rules.</p>`;
+  return h;
+}
+// lots that weren't screened: say why in plain words instead of leaving them blank
+const UNSCREENED = {
+  exempt: ["Owned by a tax-exempt organization", "Town tax records list this lot as owned by a school, church, charity, the University or a government body, and they don’t describe a one- or two-family house on it, so this tool doesn’t check it. Zoning rules still apply here; for institutional and non-residential uses they are different from the house rules this tool covers."],
+  vacant: ["Vacant land", "Tax records list this lot as vacant, so there is no building to measure. You can still check the district’s rules for a new house with the Zoning Officer."],
+  commercial: ["Commercial property", "This tool covers one- and two-family houses only. Shops, offices and other business properties follow different rules."],
+  apartments: ["Apartment building", "This tool covers one- and two-family houses only. Apartment buildings follow different rules."],
+  condo: ["Condominium", "Condo homes share one lot, so the yard and floor-area rules apply to the whole development, not to each home. This tool doesn’t check those yet."],
+  farm: ["Farmland", "Tax records list this lot as farmland, which this tool doesn’t cover."],
+  small: ["Very small lot or sliver", "This piece of land is too small to measure reliably. It is often a strip of land next to a larger lot."],
+  norecord: ["No tax record found", "This lot has no matching tax record, so we don’t know how it is used. It is often a road, a common area or a recently split lot."],
+};
+function render(p, rec) {
+  const el = $("result");
+  if (p.u) {
+    const [head, body] = UNSCREENED[p.u] || UNSCREENED.norecord;
+    el.innerHTML = `<button class="back" type="button" onclick="reset()">Look up another address</button>
+      <h1 class="addr" tabindex="-1">${title(p.property_location) || "Lot without an address"}</h1>
+      <div class="facts"><span><b>${p.zone ? districtName(p.zone) : "Zoning district unknown"}</b></span><span>${head}</span></div>
+      <div class="answer"><div class="head"><span class="ic" style="color:var(--ink-2)">${ICON.not_checked.replace('width="18" height="18"', 'width="24" height="24"')}</span><h2>This lot isn’t checked by this tool</h2></div>
+      <p>${body}</p></div>${nextSteps()}`;
+    return;
+  }
+  const r = ruleFor(p.zone, p.dwelling_type);
+  let h = `<button class="back" type="button" onclick="reset()">Look up another address</button>
+    <h1 class="addr" tabindex="-1">${title(p.property_location) || "Selected lot"}</h1>
+    <div class="facts"><span><b>${districtName(p.zone)}</b></span><span>${p.dwelling_type === "two_family" ? "Two-family" : "Single-family"}</span>
+      <span>${sf(p.lot_area_sqft)} lot</span>${p.year_built ? `<span>Built ${p.year_built}</span>` : ""}</div>
+    <div class="actions">
+      <button type="button" class="btn2 maponly" onclick="showMap()"><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5l5-2 6 2 5-2v12l-5 2-6-2-5 2z M7 3v12 M13 5v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>See it on the map</button>
+      <button type="button" class="btn2" onclick="window.print()"><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 7V2h10v5 M5 15H2V8h16v7h-3 M5 12h10v6H5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Print or save as PDF</button>
+      <button type="button" class="btn2" onclick="copyLink(this)"><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 11.5a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1 M11.5 8.5a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Copy link</button>
+    </div>`;
+  if (!r) {
+    el.innerHTML = h + `<div class="answer"><h2 style="margin-bottom:6px">This district isn’t covered yet</h2>
+      <p>${p.zone || "This lot"} uses cluster, affordable-housing or special-district standards that this tool doesn’t include. The Zoning Officer can tell you which rules apply.</p></div>${nextSteps()}`;
+    return;
+  }
+  const rows = ruleRows(p, r);
+  h += answer(p, rows, rec);
+  h += `<nav class="toc" aria-label="On this page"><a href="#s-lot">Your lot</a><a href="#s-add">Room to add</a><a href="#s-rules">Rule by rule</a><a href="#s-next">Next steps</a></nav>`;
+  h += `<h2 class="section" id="s-lot">Your lot</h2>` + sketch(rec);
+  h += buildSection(p, r);
+  h += `<h2 class="section" id="s-rules">Rule by rule</h2>
+    <table class="rules"><caption>Select a rule to see what it means.</caption>
+      <thead><tr><th scope="col">Rule</th><th scope="col" class="num">Required</th><th scope="col" class="num">This lot</th><th scope="col">Result</th></tr></thead><tbody>` +
+    rows.map(x => `<tr><td><details><summary><span>${x.label}</span></summary><p>${WHY[x.k] || ""}</p></details></td>
+      <td class="num">${reqCell(x.req)}</td><td class="num">${mineCell(x.mine)}</td><td>${status(x.st)}</td></tr>`).join("") + `</tbody></table>`;
+  const notes = [];
+  if (r.front_yard_mean_prevailing) notes.push(`*The front yard may instead be the average setback of nearby homes on the same side of the street, so this tool can’t give a firm answer on it.`);
+  if (p.corner_or_through) notes.push("This is a corner or through lot, so more than one side faces a street. Which yard counts as front, side or rear needs checking.");
+  if (p.lot_regularity !== null && p.lot_regularity < 0.8) notes.push("The lot has an irregular shape, so its width and depth are approximate.");
+  if (rec.f && p.outline_confidence === "low") notes.push("The house outline is uncertain: the building maps we compared disagree, or its size doesn’t match tax records. Yard results are marked “Needs a closer look” for that reason.");
+  else if (rec.f && p.outline_confidence === "medium") notes.push("Only one building map has a good outline for this house, so yard measurements are a little less certain.");
+  if (p.tax_exempt) notes.push("Town tax records list this house as owned by a tax-exempt organization, such as a church, school or the University. The same house rules apply, but check with the Zoning Officer whether an institutional approval covers it.");
+  if (p.in_cluster) notes.push("The lot is in a cluster subdivision, which may have its own approved lot standards.");
+  if (p.zone_share !== null && p.zone_share < 0.9) notes.push("The lot seems to cross into a second zoning district.");
+  if (p.principal_inside_frac !== null && p.principal_inside_frac < 0.95) notes.push("The house outline crosses the mapped lot line, which usually means a small mapping offset, so yard measurements are less certain.");
+  if (p.lot_area_sqft < r.min_lot_area_sqft && r.dwelling_type === "single_family") notes.push("Because the lot is below the minimum size, its floor-area limit is raised in proportion (B17A-373(b) / T10B-330). The figures above include this.");
+  if ((p.lot_width_ft && p.lot_width_ft <= 60) || p.lot_area_sqft <= 6000 || ["R-4 B", "R-9 T"].includes(p.zone))
+    notes.push("Narrow-lot relief may apply: an existing side wall that is too close to the lot line can sometimes be extended straight back (B17A-403(k)(2)).");
+  if (r.impervious_coverage_rule) notes.push("Hard-surface coverage includes driveways and patios, which this tool can’t measure yet.");
+  notes.push("Not checked yet: the height-to-setback ratio, garage and façade design standards, and accessory buildings.");
+  h += `<h2 class="section" id="s-notes">Good to know</h2><ul class="plain">${notes.map(n => `<li>${n}</li>`).join("")}</ul>`;
+  h += nextSteps(r);
+  el.innerHTML = h;
+}
+function reportLink() {
+  const rec = selected !== null ? window.PARCELS[selected] : null;
+  const addr = rec ? (title(rec.p.property_location) || "lot without an address") : "";
+  const id = rec && rec.p.propid ? ` (lot ${rec.p.propid})` : "";
+  let href = "about.html#report";
+  if (REPORT_URL) {
+    const t = encodeURIComponent(`Problem with ${addr}${id}`);
+    const b = encodeURIComponent(`Address: ${addr}${id}\n\nWhat looks wrong (outline, lot line, district or result)?\n\n`);
+    href = /github\.com\/.+\/issues\/new/.test(REPORT_URL) ? `${REPORT_URL}?title=${t}&body=${b}` : REPORT_URL;
+  }
+  return `<p class="report">Something wrong for this lot, like the house outline, lot line or district? <a href="${href}" target="_blank" rel="noopener">Report a problem</a>${REPORT_URL && !/github/.test(REPORT_URL) && addr ? ` and mention ${addr}.` : ""}</p>`;
+}
+function nextSteps(r) {
+  return reportLink() + `<div class="next"><h2 id="s-next" class="section-anchor">Before you plan work</h2>
+    <p>Ask the Princeton Zoning Officer to confirm these results. You can reach the office through <a href="https://www.princetonnj.gov" target="_blank" rel="noopener">princetonnj.gov</a>. If a project doesn’t fit, the Zoning Board can grant a variance: it approved 144 of the 147 cases it decided in 2020–2026, usually about five weeks after the first hearing.</p>
+    ${r ? `<p class="small" style="margin:0">Code section: <a href="${r.source_url}" target="_blank" rel="noopener">${r.code_section}</a></p>` : ""}</div>
+    <p class="fine">Estimates from town GIS lot lines, building outlines (OpenStreetMap, FEMA USA Structures and Microsoft) and tax records, not a survey. “May conflict” means the estimate misses a rule by more than the expected map error. “Needs a closer look” means it’s too close to call or the data is unreliable for this lot.</p>`;
+}
+
+// ---------------- neighbourhood hexagons (one-hue blue scale, kept apart from the result colours)
+const BINS = [0.05, 0.15, 0.3, 0.5];
+const COLORS = ["#e3ecf3", "#b9cfe0", "#7fa7c6", "#4a7ea8", "#1d4f6e"];
+const colorFor = v => v === null || v === undefined ? "#ccc" : COLORS[BINS.filter(b => v >= b).length];
+let metric = "bld";
+let currentTab = "check";
+const hexLayer = L.geoJSON(window.HEXES, {
+  renderer: canvas,
+  style: f => f.properties.n === null
+    ? { color: "#8a97a3", weight: 0.5, fillColor: "#d9dee3", fillOpacity: 0.35, dashArray: "2 2" }
+    : { color: "#fff", weight: 1, fillColor: colorFor(f.properties[metric]), fillOpacity: 0.85 },
+  onEachFeature: (f, l) => l.on("mouseover click", () => { showHex(f.properties); hiHex(l); })
+});
+let hexOn = null;
+function hiHex(l) {
+  if (hexOn && hexOn !== l) hexLayer.resetStyle(hexOn);
+  hexOn = l; l.setStyle({ color: "#18222d", weight: 3 }); l.bringToFront();
+}
+const METRIC_LABEL = { bld: "any building rule may conflict", lot: "lot below today’s minimum", r_side: "side yard may be too narrow",
+  r_side_combined: "both side yards may be too narrow", r_far: "may exceed the floor-area limit", r_rear: "rear yard may be too shallow" };
+const pct = v => v === null || v === undefined ? "–" : Math.round(v * 100) + "%";
+function showHex(p) {
+  const el = $("hexinfo");
+  if (p.n === null) { el.innerHTML = `<h2 class="section">Hidden area</h2><p class="small">Fewer than 10 homes here, so it isn’t summarized.</p>`; return; }
+  const row = (k, label) => `<dt class="${k === metric ? "hl" : ""}">${label}</dt><dd class="${k === metric ? "hl" : ""}">${pct(p[k])}</dd>`;
+  el.innerHTML = `<h2 class="section">${p.n} homes in this area</h2><p class="small">Mostly in ${p.zones}</p>
+    <dl class="stats">${row("bld", "Any building rule may conflict")}<dt>Needs a closer look</dt><dd>${pct(p.bldv)}</dd>
+      ${row("lot", "Lot below today’s minimum")}${row("r_side", "Side yard")}${row("r_side_combined", "Both side yards")}
+      ${row("r_far", "Floor area")}${row("r_rear", "Rear yard")}<dt>Front yard</dt><dd>${pct(p.r_front)}</dd></dl>`;
+}
+const legend = L.control({ position: "bottomright" });
+legend.onAdd = () => { const d = L.DomUtil.create("div", "mapkey"); d.id = "legend"; return d; };
+function drawLegend() {
+  const d = $("legend"); if (!d) return;
+  const labels = ["Under 5%", "5 to 15%", "15 to 30%", "30 to 50%", "50% or more"];
+  d.innerHTML = `<b>Share of homes where ${METRIC_LABEL[metric]}</b>` +
+    COLORS.map((c, i) => `<i style="background:${c}"></i>${labels[i]}`).join("<br>") + `<br><i style="background:#d9dee3"></i>Too few homes to show`;
+}
+$("metric").addEventListener("change", e => { metric = e.target.value; hexLayer.setStyle(hexLayer.options.style); if (hexOn) hiHex(hexOn); drawLegend(); });
+(function () {
+  const ps = window.PARCELS.map(r => r.p).filter(p => p.has_rules);
+  const share = (k, v) => ps.filter(p => p[k] === v).length / ps.length;
+  $("townstats").innerHTML = `<h2 class="section">Across Princeton</h2><p class="small">${ps.length.toLocaleString("en-US")} homes in districts this tool covers</p>
+    <dl class="stats"><dt>A building rule may conflict</dt><dd>${pct(share("building_status", "may_conflict"))}</dd>
+      <dt>Needs a closer look</dt><dd>${pct(share("building_status", "verify"))}</dd>
+      <dt>Lot below today’s minimum</dt><dd>${pct(share("lot_status", "may_conflict"))}</dd></dl>`;
+})();
+
+// ---------------- what-if: change a district's rules and re-check every home there (counts by area only)
+const IMP = RULES.impervious;
+const WF = { zone: null, vals: {}, sf: null, homes: [], fields: [], preset: null };
+const inPoly = (x, y, ring) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+  const [xi, yi] = ring[i], [xj, yj] = ring[j];
+  if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+const HEXBOX = window.HEXES.features.map(f => { const r = f.geometry.coordinates[0], xs = r.map(p => p[0]), ys = r.map(p => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), r]; });
+const WF_ALL = [];
+if (PLANNER) window.PARCELS.forEach(rec => {
+  const p = rec.p; if (!p.has_rules) return;
+  const base = RULES.districts.find(r => r.gis_zone === p.zone && r.dwelling_type === p.dwelling_type); if (!base) return;
+  const ring = rec.g[0], x = ring.reduce((s, q) => s + q[0], 0) / ring.length, y = ring.reduce((s, q) => s + q[1], 0) / ring.length;
+  const hex = HEXBOX.findIndex(([a, b, c, d, r]) => x >= a && x <= c && y >= b && y <= d && inPoly(x, y, r));
+  WF_ALL.push({ rec, base, hex, before: Scenario.evaluate(rec, base, base, IMP, 0) });
+});
+const WF_FIELDS = [
+  { k: "min_front_yard_ft", label: "Front yard", dir: "at least", unit: "ft", step: 1, tag: "front", chk: "front", data: "front_setback_ft", noun: "front yard" },
+  { k: "min_side_yard_ft", label: "Side yard", dir: "at least", unit: "ft", step: 1, tag: "side", chk: "side", data: "side_min_ft", noun: "side yard" },
+  { k: "min_combined_side_ft", label: "Both side yards together", dir: "at least", unit: "ft", step: 1, tag: "side_combined", chk: "side_combined", data: "side_combined_ft", noun: "combined side yards" },
+  { k: "min_rear_yard_ft", label: "Rear yard", dir: "at least", unit: "ft", step: 1, tag: "rear", chk: "rear", data: "rear_setback_ft", noun: "rear yard" },
+  { k: "max_far_pct", label: "Floor area ratio", dir: "up to", unit: "%", step: 0.5, tag: "far", chk: "far", data: "far_pct", noun: "floor area" },
+  { k: "cov", label: "Building coverage", dir: "up to", unit: "%", step: 1, tag: "coverage", chk: "coverage", data: "bldg_coverage_pct", noun: "coverage" },
+  { k: "max_height_ft", label: "Height", dir: "up to", unit: "ft", step: 1, tag: "height", chk: "height", data: "height_est_ft", noun: "height" },
+  { k: "min_lot_area_sqft", label: "Lot size", dir: "at least", unit: "sq ft", step: 500, tag: "lot_area", chk: "lot_area", data: "lot_area_sqft", noun: "lot size" },
+  { k: "min_lot_width_ft", label: "Lot width", dir: "at least", unit: "ft", step: 5, tag: "lot_width", chk: "lot_width", data: "lot_width_ft", noun: "lot width" },
+];
+const u = f => (f.unit === "%" ? "" : " ") + f.unit;
+const nf = v => Number(v).toLocaleString("en-US");
+const covToday = sf => sf.impervious_coverage_rule ? 0 : sf.max_bldg_coverage_pct;
+function wfFieldsFor(sf) {
+  return WF_FIELDS.filter(f => f.k === "cov" ? (sf.impervious_coverage_rule || sf.max_bldg_coverage_pct !== null) : sf[f.k] !== null && sf[f.k] !== undefined)
+    .map(f => f.k === "cov" && sf.impervious_coverage_rule
+      ? { ...f, label: "Hard-surface limit, change by", dir: "", unit: "points", min: -20, max: 20, data: null, noun: "hard-surface coverage" } : f);
+}
+const wfToday = f => f.k === "cov" ? covToday(WF.sf) : WF.sf[f.k];
+const quantile = (arr, q) => { const a = arr.filter(v => v !== null && v !== undefined && !Number.isNaN(v)).sort((x, y) => x - y);
+  return a.length ? a[Math.floor(q * (a.length - 1))] : null; };
+
+// presets, computed for any district (so the comparison table can use them too)
+function presetVals(name, sf, fields, homes) {
+  const t = {}; fields.forEach(f => t[f.k] = f.k === "cov" ? covToday(sf) : sf[f.k]);
+  const ps = homes.map(h => h.rec.p), vals = { ...t }, changed = [];
+  if (name === "built") for (const f of fields.filter(f => ["front", "side", "side_combined", "rear"].includes(f.chk))) {
+    const q = quantile(ps.map(p => p[f.data]), 0.25);
+    if (q !== null && Math.floor(q) < t[f.k]) { vals[f.k] = Math.max(0, Math.floor(q)); changed.push(`${f.noun} ${t[f.k]} → ${vals[f.k]} ft`); }
+  }
+  if (name === "far10") { const f = fields.find(f => f.k === "max_far_pct"); if (f) { vals[f.k] = Math.round(t[f.k] * 1.1 * 2) / 2; changed.push(`floor area ratio ${t[f.k]}% → ${vals[f.k]}%`); } }
+  if (name === "side") { const f = fields.find(f => f.k === "min_side_yard_ft"); if (f) { vals[f.k] = Math.max(0, t[f.k] - 3); changed.push(`side yard ${t[f.k]} → ${vals[f.k]} ft`); }
+    const c = fields.find(f => f.k === "min_combined_side_ft"); if (c) { vals[c.k] = Math.max(0, t[c.k] - 6); changed.push(`both side yards ${t[c.k]} → ${vals[c.k]} ft`); } }
+  if (name === "lots") {
+    const a = fields.find(f => f.k === "min_lot_area_sqft"), w = fields.find(f => f.k === "min_lot_width_ft");
+    const ma = quantile(ps.map(p => p.lot_area_sqft), 0.5), mw = quantile(ps.map(p => p.lot_width_ft), 0.5);
+    if (a && ma !== null && Math.floor(ma / 500) * 500 < t[a.k]) { vals[a.k] = Math.floor(ma / 500) * 500; changed.push(`lot size ${nf(t[a.k])} → ${nf(vals[a.k])} sq ft`); }
+    if (w && mw !== null && Math.floor(mw / 5) * 5 < t[w.k]) { vals[w.k] = Math.floor(mw / 5) * 5; changed.push(`lot width ${t[w.k]} → ${vals[w.k]} ft`); }
+  }
+  return { vals, changed };
+}
+function runScenario(homes, sf, fields, vals) {
+  const today = f => f.k === "cov" ? covToday(sf) : sf[f.k];
+  const cf = fields.find(f => f.k === "cov"), covDelta = cf ? vals.cov - today(cf) : 0;
+  const cache = new Map();
+  return homes.map(h => {
+    if (!cache.has(h.base)) { const r = { ...h.base };
+      for (const f of fields) if (f.k !== "cov" && h.base[f.k] !== null && h.base[f.k] !== undefined) r[f.k] = Math.max(0, h.base[f.k] + (vals[f.k] - today(f)));
+      cache.set(h.base, r); }
+    return { h, after: Scenario.evaluate(h.rec, cache.get(h.base), h.base, IMP, covDelta) };
+  });
+}
+
+function wfSetZone(z) {
+  WF.zone = z; WF.homes = WF_ALL.filter(h => h.rec.p.zone === z);
+  WF.sf = RULES.districts.find(r => r.gis_zone === z && r.dwelling_type === "single_family") || WF.homes[0].base;
+  WF.fields = wfFieldsFor(WF.sf); WF.vals = {}; WF.fields.forEach(f => WF.vals[f.k] = wfToday(f));
+  const ps = WF.homes.map(h => h.rec.p);
+  $("wf-rules").innerHTML = WF.fields.map(f => {
+    const t = wfToday(f), vals = f.data ? ps.map(p => p[f.data]).filter(v => v !== null && v !== undefined) : [];
+    const hi = f.max ?? Math.max(f.step * 10, Math.ceil(Math.max(t * 2, quantile(vals, 0.95) || 0) / f.step) * f.step);
+    f.min_ = f.min ?? 0; f.max_ = hi; f.vals_ = vals;
+    return `<div class="rrow" id="row-${f.k}">
+      <div class="top"><label for="wf-${f.k}">${f.label}${f.dir ? ", " + f.dir : ""}</label>
+        <span class="numw"><input type="number" id="wf-${f.k}" min="${f.min_}" max="${hi}" step="${f.step}" value="${t}"><span class="unit">${f.unit}</span></span></div>
+      ${vals.length ? `<svg class="hist" id="h-${f.k}" viewBox="0 0 300 38" preserveAspectRatio="none" aria-hidden="true"></svg>` : ""}
+      <input type="range" id="wf-r-${f.k}" min="${f.min_}" max="${hi}" step="${f.step}" value="${t}" aria-label="${f.label}">
+      <p class="line" id="l-${f.k}"></p><p class="impact" id="i-${f.k}"></p></div>`;
+  }).join("");
+  WF.fields.forEach(f => {
+    const r = $("wf-r-" + f.k), n = $("wf-" + f.k);
+    r.addEventListener("input", () => { n.value = r.value; wfSet(f.k, +r.value); });
+    n.addEventListener("change", () => { const v = Math.min(+n.max, Math.max(+n.min, +n.value || 0)); n.value = v; r.value = v; wfSet(f.k, v); });
+  });
+  wfZoneLayer.clearLayers(); wfZoneLayer.addData({ type: "FeatureCollection", features: window.ZONES.features.filter(f => f.properties.zone === z) });
+  if (currentTab === "what" && wfZoneLayer.getLayers().length) map.fitBounds(wfZoneLayer.getBounds(), { padding: [30, 30], animate: !REDUCE });
+  WF.preset = null; $("wf-preset-note").textContent = ""; wfPressed(null); wfDrawCompare(); wfRun();
+}
+function wfSet(k, v) { WF.vals[k] = v; WF.preset = null; wfPressed(null); $("wf-preset-note").textContent = ""; wfRun(); }
+function wfPressed(p) { document.querySelectorAll(".idea").forEach(b => b.setAttribute("aria-pressed", b.dataset.preset === p ? "true" : "false")); }
+function wfPreset(name) {
+  const { vals, changed } = presetVals(name, WF.sf, WF.fields, WF.homes);
+  for (const f of WF.fields) { WF.vals[f.k] = vals[f.k]; $("wf-" + f.k).value = vals[f.k]; $("wf-r-" + f.k).value = vals[f.k]; }
+  WF.preset = name; wfPressed(name);
+  $("wf-preset-note").textContent = changed.length ? "Changed: " + changed.join("; ") + "." :
+    name === "far10" ? "This district has no floor-area limit." : "Homes here already meet today’s rules on this, so nothing changes.";
+  wfRun();
+}
+function hist(f, v) {
+  const el = $("h-" + f.k); if (!el) return;
+  const N = 30, lo = f.min_, hi = f.max_, w = 300 / N, bins = new Array(N).fill(0).map(() => [0, 0]);
+  const ok = x => f.dir === "up to" ? x <= v : x >= v;
+  for (const x of f.vals_) { const i = Math.min(N - 1, Math.max(0, Math.floor((x - lo) / (hi - lo) * N))); bins[i][ok(x) ? 0 : 1]++; }
+  const m = Math.max(1, ...bins.map(b => b[0] + b[1])), X = val => Math.max(0, Math.min(300, (val - lo) / (hi - lo) * 300));
+  let s = "";
+  bins.forEach(([g, r], i) => { const hg = g / m * 34, hr = r / m * 34;
+    if (r) s += `<rect x="${(i * w + .5).toFixed(1)}" y="${(38 - hr).toFixed(1)}" width="${(w - 1).toFixed(1)}" height="${hr.toFixed(1)}" fill="#e8a39b"/>`;
+    if (g) s += `<rect x="${(i * w + .5).toFixed(1)}" y="${(38 - hr - hg).toFixed(1)}" width="${(w - 1).toFixed(1)}" height="${hg.toFixed(1)}" fill="#7cc39a"/>`; });
+  s += `<line x1="${X(wfToday(f))}" x2="${X(wfToday(f))}" y1="0" y2="38" stroke="#4a5866" stroke-width="1.5" stroke-dasharray="3 2"/>`;
+  s += `<line x1="${X(v)}" x2="${X(v)}" y1="0" y2="38" stroke="#143a52" stroke-width="2.5"/>`;
+  el.innerHTML = s;
+}
+const statusBar = (res, key) => { const n = res.length || 1, c = s => res.filter(r => key(r) === s).length;
+  return `<div class="bar" role="img" aria-label="${["meets", "verify", "may_conflict"].map(s => `${c(s)} ${STATUS[s].word.toLowerCase()}`).join(", ")}">${["meets", "verify", "may_conflict", "not_checked"].map(s => `<i class="${s}" style="width:${100 * c(s) / n}%"></i>`).join("")}</div>`; };
+let wfLast = null;
+function wfRun() {
+  const res = runScenario(WF.homes, WF.sf, WF.fields, WF.vals); wfLast = res;
+  const n = res.length, cnt = fn => res.filter(fn).length, pc = v => Math.round(100 * v / (n || 1)) + "%";
+  const cB = cnt(r => r.h.before.building === "may_conflict"), cA = cnt(r => r.after.building === "may_conflict");
+  const fixed = cnt(r => r.h.before.building === "may_conflict" && r.after.building !== "may_conflict");
+  const broke = cnt(r => r.h.before.building !== "may_conflict" && r.after.building === "may_conflict");
+  const confB = cnt(r => r.h.before.building === "meets"), confA = cnt(r => r.after.building === "meets");
+  const lotB = cnt(r => r.h.before.lot === "may_conflict"), lotA = cnt(r => r.after.lot === "may_conflict");
+  const changed = WF.fields.some(f => WF.vals[f.k] !== wfToday(f));
+  const name = districtName(WF.zone).replace(" residential district", "");
+  const net = cB - cA;
+  let head;
+  if (!changed) head = `<p class="kicker">${name}, ${nf(n)} homes</p><p class="big">${pc(cB)} may conflict today</p>
+    <p class="sub">${nf(cB)} homes have at least one building rule that may not be met, and ${nf(lotB)} sit on lots below today’s minimum. Try an idea below or move a slider.</p>`;
+  else head = `<p class="kicker">${name}, ${nf(n)} homes</p>
+    <p class="big ${net > 0 ? "good" : net < 0 ? "bad" : ""}">${net === 0 ? "No change in conflicts" : `${nf(Math.abs(net))} ${net > 0 ? "fewer" : "more"} homes in conflict`}</p>
+    <p class="sub">Homes that may conflict: <b>${pc(cB)} → ${pc(cA)}</b>. ${fixed ? `${nf(fixed)} would no longer need a variance for what’s already built` : ""}${fixed && broke ? ", and " : ""}${broke ? `${nf(broke)} would newly fall short` : ""}${fixed || broke ? "." : ""}
+    ${confA !== confB ? ` Clearly conforming: ${nf(confB)} → ${nf(confA)}.` : ""}${lotA !== lotB ? ` Lots below the minimum: ${nf(lotB)} → ${nf(lotA)}.` : ""}</p>`;
+  $("wf-head").innerHTML = head + `<div class="bars"><span>Today</span>${statusBar(res, r => r.h.before.building)}${changed ? `<span>With changes</span>${statusBar(res, r => r.after.building)}` : ""}</div>
+    <div class="barkey"><span><i style="background:#2f9e62"></i>Conforms</span><span><i style="background:#e3b04b"></i>Needs a closer look</span><span><i style="background:#d9443c"></i>May conflict</span></div>`;
+  const z = (window.ZBA && ZBA.by_zone[WF.zone]) || null;
+  for (const f of WF.fields) {
+    const t = wfToday(f), v = WF.vals[f.k];
+    $("row-" + f.k).classList.toggle("changed", v !== t);
+    hist(f, v);
+    const meet = f.vals_.length ? Math.round(100 * f.vals_.filter(x => f.dir === "up to" ? x <= v : x >= v).length / f.vals_.length) : null;
+    const todayTxt = f.k === "cov" && WF.sf.impervious_coverage_rule ? "Today: the Township sliding scale by lot size." : `Today: <b>${fmt(t, "", 1)}${u(f)}</b>.`;
+    const meetTxt = meet === null ? "" : ` ${meet}% of measured homes here ${f.dir === "up to" ? "are within" : "have at least"} ${fmt(v, "", 1)}${u(f)}.`;
+    const boardTxt = z && z[f.tag] ? ` Board cases asking for ${f.noun} relief, ${ZBA.years[0]}–${ZBA.years[1]}: <b>${z[f.tag]}</b> of ${z.cases}.` : "";
+    $("l-" + f.k).innerHTML = todayTxt + meetTxt + boardTxt;
+    const kb = cnt(r => r.h.before.chk[f.chk] === "may_conflict"), ka = cnt(r => r.after.chk[f.chk] === "may_conflict"), d = ka - kb;
+    $("i-" + f.k).innerHTML = `Homes that may conflict on this rule: <b>${nf(kb)}</b>${v !== t ? ` → <b>${nf(ka)}</b> <span class="${d < 0 ? "good" : d > 0 ? "bad" : ""}">(${d > 0 ? "+" : ""}${d === 0 ? "no change" : nf(d)})</span>` : ""}`;
+  }
+  wfDrawMap(res);
+}
+// every district, today and with each idea
+let WF_CMP = [];
+function wfDrawCompare() {
+  if (!WF_CMP.length) {
+    const zones = [...new Set(WF_ALL.map(h => h.rec.p.zone))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    WF_CMP = zones.map(z => {
+      const homes = WF_ALL.filter(h => h.rec.p.zone === z);
+      const sf = RULES.districts.find(r => r.gis_zone === z && r.dwelling_type === "single_family") || homes[0].base, fields = wfFieldsFor(sf);
+      const share = res => res.filter(r => r.after.building === "may_conflict").length / (res.length || 1);
+      const row = { zone: z, n: homes.length, today: homes.filter(h => h.before.building === "may_conflict").length / (homes.length || 1),
+                    lotToday: homes.filter(h => h.before.lot === "may_conflict").length / (homes.length || 1) };
+      for (const p of ["built", "far10", "side"]) row[p] = share(runScenario(homes, sf, fields, presetVals(p, sf, fields, homes).vals));
+      const lr = runScenario(homes, sf, fields, presetVals("lots", sf, fields, homes).vals);
+      row.lots = lr.filter(r => r.after.lot === "may_conflict").length / (lr.length || 1);
+      return row;
+    });
+  }
+  const P = v => Math.round(100 * v) + "%", cell = (a, b) => `<td class="${b < a - 0.005 ? "good" : b > a + 0.005 ? "bad" : ""}">${P(b)}</td>`;
+  $("wf-compare").innerHTML = `<table class="cmp"><thead><tr><th scope="col">District</th><th scope="col">Homes</th><th scope="col">Today</th><th scope="col">Match what’s built</th><th scope="col">+10% floor area</th><th scope="col">Side yards −3 ft</th></tr></thead><tbody>` +
+    WF_CMP.map(r => `<tr class="${r.zone === WF.zone ? "cur" : ""}"><td>${r.zone.replace(" B", " Boro").replace(" T", " Twp")}</td><td>${nf(r.n)}</td><td>${P(r.today)}</td>${cell(r.today, r.built)}${cell(r.today, r.far10)}${cell(r.today, r.side)}</tr>`).join("") +
+    `</tbody></table><p class="small" style="margin-top:8px">“Legalize typical lots” only changes lot results: lots below the minimum would fall from ${P(WF_CMP.reduce((s, r) => s + r.lotToday * r.n, 0) / WF_CMP.reduce((s, r) => s + r.n, 0))} to ${P(WF_CMP.reduce((s, r) => s + r.lots * r.n, 0) / WF_CMP.reduce((s, r) => s + r.n, 0))} of homes town-wide.</p>`;
+}
+function wfSummary() {
+  const res = wfLast, n = res.length, c = (fn) => res.filter(fn).length, pc = v => Math.round(100 * v / (n || 1)) + "%";
+  const name = districtName(WF.zone);
+  const ch = WF.fields.filter(f => WF.vals[f.k] !== wfToday(f)).map(f => `${f.label}: ${fmt(wfToday(f), "", 1)}${u(f)} to ${fmt(WF.vals[f.k], "", 1)}${u(f)}`);
+  const line = (lbl, key, s) => `${lbl}: ${nf(c(r => r.h.before[key] === s))} today, ${nf(c(r => r.after[key] === s))} with changes`;
+  const z = (window.ZBA && ZBA.by_zone[WF.zone]) || null;
+  return [`Princeton Zoning Check: rule change test (${new Date().toLocaleDateString("en-US")})`, `District: ${name}, ${nf(n)} homes checked`,
+    `Changes: ${ch.length ? ch.join("; ") : "none (today's rules)"}`,
+    `Homes with a possible building conflict: ${nf(c(r => r.h.before.building === "may_conflict"))} (${pc(c(r => r.h.before.building === "may_conflict"))}) today, ${nf(c(r => r.after.building === "may_conflict"))} (${pc(c(r => r.after.building === "may_conflict"))}) with changes`,
+    line("Clearly conforming", "building", "meets"), line("Needs a closer look", "building", "verify"), line("Lots below the minimum", "lot", "may_conflict"),
+    ...WF.fields.filter(f => WF.vals[f.k] !== wfToday(f)).map(f => `  ${f.label}, homes that may conflict: ${nf(c(r => r.h.before.chk[f.chk] === "may_conflict"))} to ${nf(c(r => r.after.chk[f.chk] === "may_conflict"))}`),
+    z ? `Zoning Board, ${ZBA.years[0]}-${ZBA.years[1]}: ${z.cases} residential cases from this district` : "",
+    "Estimates from public map and tax data (student prototype, CEE420), not an official analysis."].filter(Boolean).join("\n");
+}
+if (PLANNER) $("wf-copy").addEventListener("click", e => {
+  const txt = wfSummary(), btn = e.currentTarget;
+  const done = () => { const s = document.createElement("span"); s.className = "copied"; s.setAttribute("role", "status"); s.textContent = "Summary copied"; btn.after(s); setTimeout(() => s.remove(), 2500); };
+  try { navigator.clipboard.writeText(txt).then(done, () => prompt("Copy this summary:", txt)); } catch (err) { prompt("Copy this summary:", txt); }
+});
+if (PLANNER) $("wf-csv").addEventListener("click", () => {
+  const rows = [["district", "homes", "conflict_today", "conflict_match_built", "conflict_far_plus10", "conflict_side_minus3", "lot_below_min_today", "lot_below_min_typical_lots"],
+    ...WF_CMP.map(r => [r.zone, r.n, r.today, r.built, r.far10, r.side, r.lotToday, r.lots].map(v => typeof v === "number" && v < 1.0001 && v !== r.n ? v.toFixed(3) : v))];
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([rows.map(r => r.join(",")).join("\n")], { type: "text/csv" }));
+  a.download = "princeton_rule_change_by_district.csv"; document.body.appendChild(a); a.click(); a.remove();
+});
+// map: hexagons where at least 10 homes of this district sit, coloured by the net share whose result improves
+const wfZoneLayer = L.geoJSON(null, { renderer: canvas, interactive: false, style: { color: "#143a52", weight: 2.5, fill: false, opacity: .9 } });
+const WF_GOOD = ["#d7eedf", "#9fd3b2", "#56ad7c", "#1f7a4a"], WF_BAD = ["#f8dcd9", "#efa79f", "#d9655a", "#a3221b"], WF_STEPS = [0.05, 0.15, 0.3];
+const wfColor = net => net === 0 ? "#eef1f4" : (net > 0 ? WF_GOOD : WF_BAD)[WF_STEPS.filter(s => Math.abs(net) >= s).length];
+const wfHexLayer = L.geoJSON(window.HEXES, { renderer: canvas, style: () => ({ stroke: false, fill: false }) });
+function wfDrawMap(res) {
+  const agg = new Map();
+  for (const r of res) { if (r.h.hex < 0) continue; const a = agg.get(r.h.hex) || { n: 0, fixed: 0, broke: 0, today: 0 }; a.n++;
+    if (r.h.before.building === "may_conflict") a.today++;
+    if (r.h.before.building === "may_conflict" && r.after.building !== "may_conflict") a.fixed++;
+    if (r.h.before.building !== "may_conflict" && r.after.building === "may_conflict") a.broke++; agg.set(r.h.hex, a); }
+  wfHexLayer.eachLayer(l => {
+    const a = agg.get(window.HEXES.features.indexOf(l.feature));
+    l.unbindTooltip();
+    if (!a) { l.setStyle({ stroke: false, fill: false }); return; }
+    if (a.n < 10) { l.setStyle({ stroke: true, color: "#8a97a3", weight: 0.6, dashArray: "2 2", fill: true, fillColor: "#d9dee3", fillOpacity: 0.3 }); return; }
+    const net = (a.fixed - a.broke) / a.n;
+    l.setStyle({ stroke: true, color: "#fff", weight: 1, dashArray: null, fill: true, fillColor: wfColor(net), fillOpacity: 0.85 });
+    l.bindTooltip(`${a.n} homes of this district here<br>${a.today} may conflict today${a.fixed ? `<br>${a.fixed} would no longer` : ""}${a.broke ? `<br>${a.broke} would newly conflict` : ""}`, { sticky: true });
+  });
+  wfZoneLayer.eachLayer(l => l.bringToFront());
+}
+const wfLegend = L.control({ position: "bottomright" });
+wfLegend.onAdd = () => { const d = L.DomUtil.create("div", "mapkey");
+  d.innerHTML = `<b>Share of the district’s homes in each area whose result changes</b>
+    <i style="background:${WF_GOOD[3]}"></i>30% or more no longer conflict<br><i style="background:${WF_GOOD[1]}"></i>5 to 30% no longer conflict<br>
+    <i style="background:#eef1f4"></i>No change<br><i style="background:${WF_BAD[1]}"></i>5 to 30% newly conflict<br><i style="background:${WF_BAD[3]}"></i>30% or more newly conflict<br>
+    <i style="background:#d9dee3"></i>Fewer than 10 homes, not shown
+    <div class="sub">Dark outline: the district. Each hexagon is about 38 acres.</div>`; return d; };
+if (PLANNER) (function () {
+  const zones = [...new Set(WF_ALL.map(h => h.rec.p.zone))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  $("wf-zone").innerHTML = zones.map(z => `<option value="${z}">${districtName(z).replace(" residential district", "")}, ${nf(WF_ALL.filter(h => h.rec.p.zone === z).length)} homes</option>`).join("");
+  $("wf-zone").value = zones.includes("R-6 T") ? "R-6 T" : zones[0];
+  $("wf-zone").addEventListener("change", e => wfSetZone(e.target.value));
+  document.querySelectorAll(".idea").forEach(b => b.addEventListener("click", () => wfPreset(b.dataset.preset)));
+  $("wf-reset").addEventListener("click", () => wfSetZone(WF.zone));
+  wfSetZone($("wf-zone").value);
+})();
+
+// ---------------- views
+const TABS = PLANNER ? ["check", "hood", "what"] : ["check", "hood"];
+function setTab(t) {
+  const prev = currentTab; currentTab = t;
+  for (const k of TABS) {
+    const b = $("t-" + k); b.setAttribute("aria-selected", t === k ? "true" : "false"); b.tabIndex = t === k ? 0 : -1; $("p-" + k).classList.toggle("on", t === k);
+  }
+  [hexLayer, wfHexLayer, wfZoneLayer, zonesLayer, detailLayer].forEach(l => map.removeLayer(l));
+  legend.remove(); wfLegend.remove();
+  if (t === "hood") {
+    hexLayer.addTo(map); legend.addTo(map); drawLegend();
+    if (map.getZoom() > 14) map.fitBounds(hexLayer.getBounds(), { padding: [20, 20], animate: !REDUCE });
+  } else if (t === "what") {
+    wfHexLayer.addTo(map); wfZoneLayer.addTo(map); wfLegend.addTo(map);
+    if (prev !== "what" && wfZoneLayer.getLayers().length) map.fitBounds(wfZoneLayer.getBounds(), { padding: [30, 30], animate: !REDUCE });
+  } else {
+    zonesLayer.addTo(map); detailLayer.addTo(map);
+  }
+  syncParcels();
+}
+TABS.forEach(k => $("t-" + k).onclick = () => setTab(k));
+document.querySelector(".switch").addEventListener("keydown", e => {
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+  const i = TABS.indexOf(currentTab);
+  const t = e.key === "Home" ? TABS[0] : e.key === "End" ? TABS[TABS.length - 1] : TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
+  setTab(t); $("t-" + t).focus(); e.preventDefault();
+});
+function showMap() { $("map").scrollIntoView({ behavior: REDUCE ? "auto" : "smooth" }); setTimeout(() => map.invalidateSize(), 400); }
+function copyLink(btn) {
+  const done = () => { const s = document.createElement("span"); s.className = "copied"; s.setAttribute("role", "status"); s.textContent = "Link copied";
+    btn.after(s); setTimeout(() => s.remove(), 2500); };
+  try { navigator.clipboard.writeText(location.href).then(done, () => prompt("Copy this link:", location.href)); }
+  catch (e) { prompt("Copy this link:", location.href); }
+}
+setTab("check");
+$("loading").remove();
+if (location.hash.length > 1) { const h = search(decodeURIComponent(location.hash.slice(1))); if (h.length) select(h[0][2]); }
+</script>
+</body>
+</html>
