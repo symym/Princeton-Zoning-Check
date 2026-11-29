@@ -57,6 +57,11 @@ a:hover { color: var(--slate-dark); }
 .topbar .mark { width: 26px; height: 26px; flex: none; }
 .topbar strong { font-size: 17px; font-weight: 600; letter-spacing: -.005em; }
 .topbar .note { margin-left: auto; font-size: 13.5px; color: #c9d6e0; }
+.report-top {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 34px; padding: 0 12px; margin-left: 14px;
+  font-size: 14.5px; font-weight: 600; color: #fff; text-decoration: none; border: 1.5px solid #c9d6e0; border-radius: 6px;
+}
+.report-top:hover, .report-top:focus-visible { background: #fff; color: var(--slate-dark); }
 #side { background: var(--surface); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
 #map { min-height: 0; }
 
@@ -277,6 +282,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-to
   .switch { margin: 14px 18px 0; }
   #map { height: 62vh; border-top: 1px solid var(--line); }
   .topbar .note { display: none; }
+  .report-top { margin-left: auto; font-size: 14px; padding: 0 10px; }
   .panel-foot { padding: 12px 18px 14px; }
   .mapkey { font-size: 12.5px; line-height: 1.45; padding: 7px 9px; max-width: 190px; }
   .mapkey .sub { font-size: 11.5px; }
@@ -290,7 +296,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-to
   @page { margin: 16mm; }
   body { background: #fff; font-size: 12pt; }
   #app { display: block; height: auto; }
-  #map, .switch, .panel-foot, .report, .actions, .toc, .back, .search-label, .search, #p-hood, #p-what, .topbar .mark, .skip, #loading { display: none !important; }
+  #map, .switch, .panel-foot, .report, .report-top, .actions, .toc, .back, .search-label, .search, #p-hood, #p-what, .topbar .mark, .skip, #loading { display: none !important; }
   .topbar { background: none; color: var(--ink); padding: 0 0 8px; border-bottom: 1px solid var(--ink); }
   .topbar .note { display: inline !important; color: var(--ink-2); }
   #side { border: 0; }
@@ -314,6 +320,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-to
     <strong>Princeton Zoning Check</strong>
     <span id="mode-badge" class="mode-badge" hidden>Planner view</span>
     <span class="note">Student prototype (CEE420). Not an official town service.</span>
+    <a id="report-top" class="report-top" href="about.html#report" target="_blank" rel="noopener"><svg width="15" height="15" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 18V3 M4 3h11l-2.5 4L15 11H4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>Report a problem</a>
   </header>
 
   <aside id="side">
@@ -402,7 +409,7 @@ table.cmp { width: 100%; border-collapse: collapse; font-size: 14.5px; margin-to
       </div>
       <p class="fine">Uses the same measurements and checks as the home lookup, with the same margins for map error. Rules this tool doesn’t check yet (height-to-setback ratio, garage and façade standards) are left out. Homes whose yards are too close to call stay in “Needs a closer look” whatever the rule.</p>
     </section>
-    <footer class="panel-foot" role="contentinfo"><b>A screening estimate, not a legal zoning determination.</b> Only the Princeton Zoning Officer can decide whether a home conforms. <a href="about.html">Sources, data dates and methods</a></footer>
+    <footer class="panel-foot" role="contentinfo"><b>A screening estimate, not a legal zoning determination.</b> Only the Princeton Zoning Officer can decide whether a home conforms. <a href="about.html">Sources, data dates and methods</a> · <a class="report-foot" href="about.html#report" target="_blank" rel="noopener">Report a problem</a></footer>
   </aside>
   <div id="map" role="region" aria-label="Map of Princeton lots"></div>
 </div>
@@ -487,6 +494,7 @@ const SHOW_LOT_COLORS = PLANNER;
 let colorLots = SHOW_LOT_COLORS;
 const polys = [], index = [];
 let selected = null;
+syncReportLinks();
 const lotKey = k => { const rec = window.PARCELS[k], p = rec.p; if (!p.has_rules) return null;
   if (p.building_status === "meets" && !rec.f) return "verify";   // yards unmeasured: don't show as conforming
   return STATUS[p.building_status] && STATUS[p.building_status].map ? p.building_status : "verify"; };
@@ -631,7 +639,7 @@ function reset() {
   if (selected !== null) polys[selected].setStyle(lineStyle(selected));
   selected = null; detailLayer.clearLayers();
   $("result").innerHTML = ""; $("start").hidden = false; $("startmore").hidden = false;
-  inp.value = ""; inp.focus(); document.title = "Princeton Zoning Check"; syncParcels();
+  inp.value = ""; inp.focus(); document.title = "Princeton Zoning Check"; syncParcels(); syncReportLinks();
   try { history.replaceState(null, "", location.pathname); } catch (e) {}
 }
 
@@ -792,6 +800,7 @@ function render(p, rec) {
       <button type="button" class="btn2 maponly" onclick="showMap()"><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5l5-2 6 2 5-2v12l-5 2-6-2-5 2z M7 3v12 M13 5v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>See it on the map</button>
       <button type="button" class="btn2" onclick="window.print()"><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 7V2h10v5 M5 15H2V8h16v7h-3 M5 12h10v6H5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Print or save as PDF</button>
       <button type="button" class="btn2" onclick="copyLink(this)"><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 11.5a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1 M11.5 8.5a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Copy link</button>
+      <a class="btn2" href="${reportHref()}" target="_blank" rel="noopener" style="text-decoration:none"><svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 18V3 M4 3h11l-2.5 4L15 11H4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Report a problem</a>
     </div>`;
   if (!r) {
     el.innerHTML = h + `<div class="answer"><h2 style="margin-bottom:6px">This district isn’t covered yet</h2>
@@ -827,16 +836,26 @@ function render(p, rec) {
   h += nextSteps(r);
   el.innerHTML = h;
 }
-function reportLink() {
+function reportHref() {
   const rec = selected !== null ? window.PARCELS[selected] : null;
   const addr = rec ? (title(rec.p.property_location) || "lot without an address") : "";
   const id = rec && rec.p.propid ? ` (lot ${rec.p.propid})` : "";
-  let href = "about.html#report";
-  if (REPORT_URL) {
-    const t = encodeURIComponent(`Problem with ${addr}${id}`);
-    const b = encodeURIComponent(`Address: ${addr}${id}\n\nWhat looks wrong (outline, lot line, district or result)?\n\n`);
-    href = /github\.com\/.+\/issues\/new/.test(REPORT_URL) ? `${REPORT_URL}?title=${t}&body=${b}` : REPORT_URL;
-  }
+  if (!REPORT_URL) return "about.html#report";
+  const t = encodeURIComponent(`Problem with ${addr}${id}`);
+  const b = encodeURIComponent(`Address: ${addr}${id}\n\nWhat looks wrong (outline, lot line, district or result)?\n\n`);
+  return /github\.com\/.+\/issues\/new/.test(REPORT_URL) && rec ? `${REPORT_URL}?title=${t}&body=${b}` : REPORT_URL;
+}
+// Keep the header and footer "Report a problem" links pointing at the form (pre-filled for the open lot when it can be).
+function syncReportLinks() {
+  const href = reportHref();
+  document.querySelectorAll("#report-top, .report-foot").forEach(a => { a.href = href; });
+}
+function reportLink() {
+  syncReportLinks();
+  const rec = selected !== null ? window.PARCELS[selected] : null;
+  const addr = rec ? (title(rec.p.property_location) || "lot without an address") : "";
+  const id = rec && rec.p.propid ? ` (lot ${rec.p.propid})` : "";
+  const href = reportHref();
   return `<p class="report">Something wrong for this lot, like the house outline, lot line or district? <a href="${href}" target="_blank" rel="noopener">Report a problem</a>${REPORT_URL && !/github/.test(REPORT_URL) && addr ? ` and mention ${addr}.` : ""}</p>`;
 }
 function nextSteps(r) {
